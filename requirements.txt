@@ -1,0 +1,3 @@
+# Only a few programs need more than Python itself. Each chapter's text says which.
+cryptography
+sigstore
