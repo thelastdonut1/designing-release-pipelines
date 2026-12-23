@@ -111,8 +111,9 @@ kills take more time, so you have to ask for them, with a variable in the enviro
 
 - `EVERY_MOMENT=1` kills a release at each of 122 moments, one release for each, and finishes it
   with the same command. That takes about four minutes.
-- `EVERY_MOMENT=2` also kills the second run, at every moment of the repair and at a few moments
-  after it. Those are more than two thousand releases and take an hour or more.
+- `EVERY_MOMENT=2` also kills the second run, at every moment of the repair and at up to two
+  moments after it. Those are about two thousand releases. They took 44 minutes on a machine with
+  two processors.
 
 To begin again, delete `work/` and `release-key.pub`.
 
@@ -156,7 +157,8 @@ Do this in the repository's settings **before** the first tag:
      --source-ref refs/tags/v2.4.1 --deny-self-hosted-runners
    ```
 
-   The notes of every release begin with this command, filled in.
+   The notes of every release begin with this command, filled in. It fits every file there except
+   the evidence and the approval, which are made after the signature.
 
 **What an approval is worth.** It stops a mistake. It doesn't stop a thief, because whoever can
 write to the repository can also publish a release by hand. What such a person can't make is a
