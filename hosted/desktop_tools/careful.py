@@ -51,7 +51,9 @@ class Beside:
     def left_over(cls):
         folder = cls.current()
         others = {name.split("/")[0] for name in files_there() if "/" in name} - {folder.name if folder else ""}
-        return [f"folder {name}" for name in sorted(others)] + [name for name in files_there() if name.endswith(".tmp") and "/" not in name]
+        waiting = [menu / "Larkspur.new.lnk" for menu in larkspur.MENUS.values()]
+        return ([f"folder {name}" for name in sorted(others)] + [name for name in files_there() if name.endswith(".tmp") and "/" not in name]
+                + [link.name for link in waiting if link.exists()])
 
     @classmethod
     def says(cls):
@@ -78,4 +80,4 @@ class Swap:
 
     @staticmethod
     def left_over():
-        return [f"folder {name}" for name in ("Larkspur.new", "Larkspur.old") if HOME.with_name(name).exists()]
+        return [f"folder {name}" for name in ("Larkspur.setup-new", "Larkspur.setup-ready", "Larkspur.setup-old") if HOME.with_name(name).exists()]

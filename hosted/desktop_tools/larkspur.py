@@ -229,7 +229,7 @@ def clean():
     """Take everything of Larkspur off the machine, by force."""
     for picture in ("larkspur.exe",):
         subprocess.run(["taskkill", "/f", "/im", picture], capture_output=True)
-    for folder in (HOME, Path(str(HOME) + ".new"), Path(str(HOME) + ".old"), Path(os.environ["LOCALAPPDATA"], r"Programs\Larkspur"),
+    for folder in (HOME, *HOME.parent.glob("Larkspur.*"), Path(os.environ["LOCALAPPDATA"], r"Programs\Larkspur"),
                    Path(os.environ["ProgramFiles(x86)"], "Larkspur")):
         shutil.rmtree(folder, ignore_errors=True)
     for where, name, _ in records():
@@ -240,4 +240,5 @@ def clean():
             subprocess.run(["reg", "delete", rf"{root}\Software\Larkspur", "/f", view], capture_output=True)
     for menu in MENUS.values():
         (menu / "Larkspur.lnk").unlink(missing_ok=True)
+        (menu / "Larkspur.new.lnk").unlink(missing_ok=True)
     DIARY.unlink(missing_ok=True)

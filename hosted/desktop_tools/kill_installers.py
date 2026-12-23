@@ -34,7 +34,7 @@ def install(package):
 
 def folder_now():
     """Names, sizes and dates from the folders' own lists, without opening a file."""
-    found, folders = [], [HOME, HOME.with_name("Larkspur.new"), HOME.with_name("Larkspur.old")]
+    found, folders = [], [HOME] + [HOME.with_name("Larkspur.setup-" + name) for name in ("new", "ready", "old")]
     while folders:
         try:
             for entry in os.scandir(folders.pop()):
@@ -105,7 +105,7 @@ def an_upgrade():
         line, left, program = machine(), left_over(), says()
         kind = {before: "all 2.4.0", after: "all 2.4.1"}.get(line, "a mixture")
         count["straight after the kill", kind] += 1
-        starts[f"{kind}: {program}, on record {records()[0][2] if records() else 'nothing'}"] += 1
+        starts[f"{kind}: {program}, on record {records()[0][2] if records() else 'nothing'}, in the menu: {'yes' if larkspur.shortcuts() else 'NO'}"] += 1
         cut += any(word in line for word in ("first ", "then zeros", "empty"))
         install(new)
         second = machine()

@@ -6,6 +6,7 @@ on:
     paths: [hosted/desktop_tools/looking.py, hosted/desktop_tools/waiting.ps1, hosted/desktop_tools/make_two.py, hosted/desktop_tools/restarts.py,
             hosted/desktop_tools/kill_installer.py, hosted/desktop_tools/try_kill_installer.py, hosted/desktop_tools/pending.py,
             hosted/desktop_tools/larkspur.*, hosted/desktop_tools/repeatable.py, hosted/desktop_tools/try_repeatable.py,
+            hosted/desktop_tools/gaps.py, hosted/desktop_tools/try_careful.py, hosted/desktop_tools/kill_installers.py,
             .github/workflows/try-desktop-extras.yml]
 permissions:
   contents: read
@@ -82,6 +83,34 @@ jobs:
           "ISCC=C:\Inno7\ISCC.exe" >> $env:GITHUB_ENV
       - run: python pending.py
       - run: python try_inno.py
+        if: always()
+      - run: python try_careful.py Beside
+        if: always()
+  careful:                                                     # the two scripts for readers
+    if: contains(github.event.head_commit.message, 'careful')
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [Beside, Swap]
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: NSIS, where the image doesn't have it
+        if: matrix.os == 'windows-2025' && matrix.tool == 'Swap'
+        working-directory: .
+        run: choco install nsis --yes --no-progress
+      - run: python try_careful.py ${{ matrix.tool }}
+      - run: python gaps.py careful.${{ matrix.tool }} 20
+        if: always()
+      - run: python gaps.py inno 20
+        if: always() && matrix.tool == 'Beside'
+      - run: python kill_installers.py careful.${{ matrix.tool }} 40 upgrade
+        if: always()
+      - run: python kill_installers.py careful.${{ matrix.tool }} 20 first
         if: always()
   pending:
     if: contains(github.event.head_commit.message, 'pending')
