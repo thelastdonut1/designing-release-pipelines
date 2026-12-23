@@ -4,7 +4,7 @@ on:
   push:
     branches: [try/desktop-tools]
     paths: [hosted/desktop_tools/looking.py, hosted/desktop_tools/waiting.ps1, hosted/desktop_tools/make_two.py, hosted/desktop_tools/restarts.py,
-            hosted/desktop_tools/kill_installer.py, hosted/desktop_tools/try_kill_installer.py,
+            hosted/desktop_tools/kill_installer.py, hosted/desktop_tools/try_kill_installer.py, hosted/desktop_tools/pending.py,
             .github/workflows/try-desktop-extras.yml]
 permissions:
   contents: read
@@ -79,7 +79,22 @@ jobs:
           $done = Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS /DIR=C:\Inno7' -Wait -PassThru
           "exit code $($done.ExitCode)"
           "ISCC=C:\Inno7\ISCC.exe" >> $env:GITHUB_ENV
+      - run: python pending.py
       - run: python try_inno.py
+        if: always()
+  pending:
+    if: contains(github.event.head_commit.message, 'pending')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python pending.py
   restart:
     if: contains(github.event.head_commit.message, 'restart')
     runs-on: windows-2025
@@ -90,6 +105,7 @@ jobs:
           persist-credentials: false
       - run: python restarts.py
   reader:
+    if: contains(github.event.head_commit.message, 'reader')
     strategy:
       fail-fast: false
       matrix:
