@@ -4,7 +4,7 @@ on:
   push:
     branches: [try/windows]
     paths: [hosted/windows/msi.py, hosted/windows/larkspur.py, hosted/windows/try_installer.py, hosted/windows/running_program.py,
-            hosted/windows/from_powershell.ps1, hosted/windows/winget.ps1, .github/workflows/try-windows-installer.yml]
+            hosted/windows/from_powershell.ps1, hosted/windows/winget.ps1, hosted/windows/wix3.py, .github/workflows/try-windows-installer.yml]
 permissions:
   contents: read
 concurrency:
@@ -30,6 +30,8 @@ jobs:
           persist-credentials: false
       - run: python try_installer.py
       - run: python running_program.py C:\larkspur-lab\running D:\running
+        if: always()
+      - run: python wix3.py
         if: always()
       - name: Packages with fixed names
         if: always()

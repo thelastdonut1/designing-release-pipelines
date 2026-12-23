@@ -6,7 +6,7 @@ $lab = 'C:\larkspur-lab\signing'
 New-Item -ItemType Directory -Force $lab | Out-Null
 Set-Location $lab
 "PowerShell $($PSVersionTable.PSVersion); signtool $((Get-Item $signtool).VersionInfo.ProductVersion)"
-Copy-Item 'C:\larkspur-lab\programs\2.4.1_2.4.1.0\larkspur.exe' unsigned.exe
+Copy-Item 'C:\larkspur-lab\programs\2.4.1_2.4.1.0_0\larkspur.exe' unsigned.exe
 
 # ---- certificates: a root of our own, and what it vouches for ----------------------------------------------------------
 $root = New-SelfSignedCertificate -Type Custom -Subject 'CN=Larkspur Test Root (made up)' -KeyUsage CertSign, CRLSign, DigitalSignature `
@@ -75,6 +75,9 @@ Remove-Item $strict -Recurse
 Copy-Item signed.exe stripped.exe
 Run-SignTool remove /s stripped.exe
 "signature removed with signtool (exit code $code): same bytes as before signing: $((Get-FileHash stripped.exe).Hash -eq (Get-FileHash unsigned.exe).Hash)"
+$before = [IO.File]::ReadAllBytes("$lab\unsigned.exe"); $now = [IO.File]::ReadAllBytes("$lab\stripped.exe")
+$places = 0..([Math]::Min($before.Length, $now.Length) - 1) | Where-Object { $before[$_] -ne $now[$_] }
+"   lengths $($before.Length) and $($now.Length); different at $($places -join ', '); the checksum field is at $($header + 64)"
 foreach ($name in 'unsigned.exe', 'signed.exe', 'stripped.exe') {
   '{0,-14} SHA-256 {1}  Windows'' own hash {2}' -f $name, (Get-FileHash $name).Hash.Substring(0, 16).ToLower(),
     (Get-AppLockerFileInformation -Path "$lab\$name").Hash.ToString().Replace('SHA256 0x', '').Substring(0, 16).ToLower()
@@ -97,8 +100,18 @@ Sign 'test stamped.exe' $test $good
 Ask 'four-minute certificate, no timestamp' "$lab\short plain.exe" 'Valid/0'
 Ask 'four-minute certificate, timestamp' "$lab\short stamped.exe" 'Valid/0'
 Ask 'the same with a test certificate' "$lab\test stamped.exe" 'Valid/0'
-Sign nobody.exe $us 'http://127.0.0.1:9/'
-"no timestamp server there: signtool exit code $code (documented: 2, a warning): $why; the file is now: $((Get-AuthenticodeSignature nobody.exe).Status)"
+$web = Start-Process python '-m http.server 8124 --bind 127.0.0.1' -PassThru -WindowStyle Hidden      # a server, but not for timestamps
+Start-Sleep 2
+foreach ($try in @('/tr', 'http://127.0.0.1:9/', 'nobody there'), @('/t', 'http://127.0.0.1:9/', 'nobody there'), @('/tr', 'http://127.0.0.1:8124/', 'the wrong server')) {
+  Copy-Item unsigned.exe nobody.exe
+  $options = @('sign', '/fd', 'sha256', '/sha1', $us, $try[0], $try[1]); if ($try[0] -eq '/tr') { $options += @('/td', 'sha256') }
+  Run-SignTool @options nobody.exe
+  "signtool sign $($try[0]), $($try[2]): exit code $code (documented: 2, a warning), $why; the file is now: $((Get-AuthenticodeSignature nobody.exe).Status)"
+}
+Copy-Item signed.exe later.exe
+Run-SignTool timestamp /tr 'http://127.0.0.1:9/' /td sha256 later.exe
+"signtool timestamp on a signed file, nobody there: exit code $code, $why; the file is now: $((Get-AuthenticodeSignature later.exe).Status)"
+Stop-Process $web
 Run-SignTool verify /pa /tw signed.exe
 "signtool verify /pa /tw without a timestamp: exit code $code (documented: 2): $why"
 Run-SignTool verify /pa /tw stamped.exe

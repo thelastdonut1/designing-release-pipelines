@@ -10,7 +10,7 @@ if (-not $winget) {
 }
 if (-not $winget) { 'winget is not on this machine'; exit 0 }
 function Ask-WinGet { $said = & $winget @args --disable-interactivity 2>&1 | Out-String; $code = $LASTEXITCODE
-  ($said -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 3 -and $_ -notmatch '[█▒]' } | Select-Object -Last 6 | ForEach-Object { "    $_" })
+  ($said -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 3 -and $_ -notmatch '[\u2588\u2592]' } | Select-Object -Last 6 | ForEach-Object { "    $_" })
   '    exit code {0} (0x{0:X8})' -f $code }
 "winget $(& $winget --version)"
 

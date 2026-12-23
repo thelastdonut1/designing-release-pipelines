@@ -2,10 +2,10 @@
 # Run signing.ps1 first: it makes the certificates, installs the test root and signs the files used here.
 #   pwsh -File real_cases.ps1 path\to\check.ps1
 param([string]$Check)
-$files = 'C:\larkspur-lab\signing'
+$store = 'C:\larkspur-lab\signing'                                 # check.ps1 uses the name $files itself
 $right = 'CN=Larkspur Software, O=Larkspur Software, C=US'
-$changed = [IO.File]::ReadAllBytes("$files\stamped.exe"); $changed[1024] = $changed[1024] -bxor 1
-[IO.File]::WriteAllBytes("$files\changed.exe", $changed)
+$changed = [IO.File]::ReadAllBytes("$store\stamped.exe"); $changed[1024] = $changed[1024] -bxor 1
+[IO.File]::WriteAllBytes("$store\changed.exe", $changed)
 $cases = [ordered]@{
   'signed by us, with a timestamp' = 'accepted', $right, 'stamped.exe'
   'signed by somebody else'        = 'refused: wrong signer', $right, 'other.exe'
@@ -21,7 +21,7 @@ foreach ($name in $cases.Keys) {
   $expected, $env:PUBLISHER, $wanted = $cases[$name]
   $dir = Join-Path ([IO.Path]::GetTempPath()) "sig-$([guid]::NewGuid())"
   New-Item -ItemType Directory "$dir/dist" | Out-Null
-  $n = 0; foreach ($file in $wanted) { $n++; Copy-Item "$files\$file" "$dir/dist/app$n.exe" }
+  $n = 0; foreach ($file in $wanted) { $n++; Copy-Item "$store\$file" "$dir/dist/app$n.exe" }
   Push-Location $dir
   try { . $Check; $result = 'accepted' } catch { $result = "refused: $($_.Exception.Message)" }
   Pop-Location; Remove-Item -Recurse $dir

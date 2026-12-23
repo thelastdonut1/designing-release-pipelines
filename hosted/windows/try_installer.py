@@ -4,7 +4,7 @@
 
 Every line that begins "as expected" or "SURPRISE" was compared with an answer written down before the first run.
 """
-import ctypes, platform, subprocess, time, winreg
+import ctypes, os, platform, re, subprocess, time, winreg
 from pathlib import Path
 import msi
 from larkspur import (ACTIONS, DIARY, HOME, LAB, PROGRAM, UNINSTALL, check, clean, compile_program, edit_settings,
@@ -138,6 +138,8 @@ for text, old, new, expected, runs in (
     if "rc.1" in runs:
         quote(r"File: .*larkspur\.exe", 1)
         look("  after removing the candidate", (msiexec("/x", product_code(old)), machine()))
+        look("  after repairing the release", (msiexec("/f", product_code(new)), machine()))
+        look("  after repairing it with /fa", (msiexec("/fa", product_code(new)), machine()))
 check("a downgrade that the package refuses", (1603, whole("2.4.1")), after(p241, p240))
 quote(r"Product: .* -- ", 2)
 happened = after(p241, package("2.4.0", refuse_newer=False))
@@ -145,9 +147,14 @@ check("a downgrade that nobody refuses", (0, both), (happened[0], happened[1].sp
 print("       ", happened[1])
 look("rebuilt with the same product code and version", after(p240, package("2.4.0", product=product_code(p240))))
 quote(r"MainEngineThread is returning", 1)
-happened = after(package("2.4.0", per_user=True, folder="Larkspur for me"), p241)
-check("installed for one user, upgraded for the machine", (0, "recorded 2.4.0 for one user, 2.4.1"), (happened[0], happened[1].split(" |")[0]))
-quote(r"FindRelatedProducts: ", 2)
+mine = package("2.4.0", per_user=True, folder="Larkspur for me")
+for text, order in (("the user's first", (mine, p241)), ("the machine's first", (p241, mine))):
+    happened = after(mine, p241)
+    check("installed for one user, upgraded for the machine", (0, "recorded 2.4.0 for one user, 2.4.1"), (happened[0], happened[1].split(" |")[0]))
+    quote(r"FindRelatedProducts: ", 1)
+    codes = [msiexec("/x", product_code(file)) for file in order]
+    look(f"  both removed, {text}", (codes, machine()))
+    print("        left in the user's folder:", [f.name for f in Path(os.environ["LOCALAPPDATA"], "Larkspur for me").glob("*")])
 for old, new in (("2025.12.1", "2026.12.1"), ("2047.1.1", "2048.1.1"), ("2.4.65535", "2.4.65536"), ("2.4.65536", "2.4.65537")):
     look(f"numbers that don't fit: {old}, then {new}",
          after(package(old, numbers="1.0.0.0", program=compile_program(old, "1.0.0.0")),
@@ -174,8 +181,25 @@ check("all three rules had been made", 3, notes(ACTIONS).count("rule"))
 check("left behind: the immediate one, and the deferred one without an undo", ["rule1.txt", "rule2.txt"], [r.name for r in rules if r.exists()])
 quote(r"^\(s\) (Executing op: ActionStart\(Name=(Rollback|Fail|UndoThree)|Note: 1: 1722|Running Script|Rollback|User policy)|^Rollback", 5)
 clean()
-look("the same without rollback (DISABLEROLLBACK=1)", (msiexec("/i", package("2.4.0", actions=[FAIL]), "DISABLEROLLBACK=1"), machine()))
+POLICIES = r"SOFTWARE\Policies\Microsoft\Windows\Installer"
+
+
+def policy(name, value):
+    """Set one of Windows Installer's policies for the machine, or remove it with None."""
+    with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, POLICIES) as key:
+        winreg.DeleteValue(key, name) if value is None else winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, value)
+
+
+look("the same with DISABLEROLLBACK=1 on the command line", (msiexec("/i", package("2.4.0", actions=[FAIL]), "DISABLEROLLBACK=1"), machine()))
 print("        files:", sorted(p.name for p in HOME.glob("*")))
+quote(r"RollbackDisabled|DISABLEROLLBACK", 3)
+clean()
+policy("DisableRollback", 1)
+check("the same with the policy DisableRollback: what was done stays", (1603, "2.4.0"),
+      (msiexec("/i", package("2.4.0", actions=[FAIL])), larkspur.say_version()))
+print("       ", machine())
+quote(r"RollbackDisabled|policy value 'DisableRollback'", 3)
+policy("DisableRollback", None)
 
 stubborn = package("2.4.0", actions=[("Refuse", DEFERRED, "cmd.exe /c exit 1", 6490, 'REMOVE="ALL" AND NOT LETGO')])
 # What the customer has when the new version fails, and when removing the old version fails.
@@ -206,7 +230,7 @@ shipped_code = msi.new_guid()                                     # 2.4.0 went o
 shipped = package("2.4.0", product=shipped_code, actions=[("Goodbye", DEFERRED, "cmd.exe /c exit 1", 3000, 'REMOVE="ALL" AND NOT LETGO')])
 corrected = package("2.4.0", product=shipped_code, actions=[goodbye("the corrected 2.4.0")])
 check("a faulty uninstaller stops the upgrade", (1603, whole("2.4.0")), after(shipped, p241))
-in_the_copy = lambda: msi.read_value(kept_copy(shipped_code), "SELECT `Target` FROM `CustomAction` WHERE `Action` = 'Goodbye'")[:50]
+in_the_copy = lambda: msi.read_value(kept_copy(shipped_code), "SELECT `Target` FROM `CustomAction` WHERE `Action` = 'Goodbye'").split(",")[0]
 print("        in the copy that the engine keeps:", in_the_copy())
 check("the corrected 2.4.0 is run over it with /fvomus", (0, whole("2.4.0")), (msiexec("/fvomus", corrected), machine()))
 print("        in the copy that the engine keeps:", in_the_copy())
@@ -226,41 +250,50 @@ for text, file, how in (("the same file under another name", corrected.with_name
 title("6. Settings that the customer changed, and an upgrade")
 
 
-def upgrade_changed(old, new):
+def upgrade_changed(old, new, safely=False):
     clean()
     msiexec("/i", old)
-    edit_settings()
+    edit_settings(safely)
     return msiexec("/i", new), machine().split(" | ")[2]
 
 
 check("old version removed first: the changes are gone", (0, "settings 2.4.1"), upgrade_changed(p240, p241))
-check("new version installed over it: the changes stay", (0, "settings the customer's"), upgrade_changed(p240, package("2.4.1", place=3)))
-quote(r"File: .*settings\.ini", 2)
-keep = (PROGRAM, msi.new_guid())
-permanent = [package(v, settings_flags=16, codes=keep) for v in ("2.4.0", "2.4.1")]
-check("removed first, but the component is permanent: they stay", (0, "settings the customer's"), upgrade_changed(*permanent))
-check("and they outlive the last uninstall", (0, state(settings="the customer's")), (msiexec("/x", product_code(permanent[1])), machine()))
-clean()
-over = package("2.4.1", place=3, program=compile_program("2.4.1", "0.0.0.0"), numbers="0.0.0.0")
-zero = package("2.4.0", program=compile_program("2.4.0", "0.0.0.0"), numbers="0.0.0.0")
-happened = after(zero, over)
-check("both programs say 0.0.0.0 inside, new installed over old: the old one stays", (0, "recorded 2.4.1 | runs 2.4.0"),
-      (happened[0], happened[1].split(" | settings")[0]))
-quote(r"File: .*larkspur\.exe", 1)
-happened = after(zero, package("2.4.1", program=compile_program("2.4.1", "0.0.0.0"), numbers="0.0.0.0"))
-check("the same, old version removed first", (0, "recorded 2.4.1 | runs 2.4.1"), (happened[0], happened[1].split(" | settings")[0]))
+over241 = package("2.4.1", place=3)
+check("new version installed over it: the changes stay", (0, "settings the customer's"), upgrade_changed(p240, over241))
+quote(r"File: .*settings\.ini", 1)
+look("the same, but the program saved them by writing a new file and renaming it", upgrade_changed(p240, over241, safely=True))
+quote(r"File: .*settings\.ini", 1)
+for text, flags, expected in (("permanent (16)", 16, "the customer's"), ("never overwrite (128)", 128, None), ("both (144)", 144, None)):
+    keep = (PROGRAM, msi.new_guid())
+    old, new = [package(v, settings_flags=flags, codes=keep) for v in ("2.4.0", "2.4.1")]
+    happened = upgrade_changed(old, new)
+    if expected:
+        check(f"old version removed first, component marked {text}: they stay", (0, f"settings {expected}"), happened)
+    else:
+        look(f"old version removed first, component marked {text}", happened)
+    quote(r"File: .*settings\.ini|FileRemove\(.*settings|Component: Settings;", 5)
+    look("  and after the last uninstall", (msiexec("/x", product_code(new)), machine()))
+for text, language in (("made by the C# compiler", "0"), ("with a record in US English", "1033")):
+    old, new = [dict(version=v, program=compile_program(v, "0.0.0.0", language), numbers="0.0.0.0", language=language) for v in ("2.4.0", "2.4.1")]
+    happened = after(package(**old), package(**new, place=3))
+    check(f"both programs say 0.0.0.0 inside ({text}), new installed over old: the old one stays", (0, "recorded 2.4.1 | runs 2.4.0"),
+          (happened[0], happened[1].split(" | settings")[0]))
+    quote(r"File: .*larkspur\.exe", 1)
 
 # ----------------------------------------------------------------------------------------------------------------------
 title("7. Two at once, and an engine that dies")
 other = package("1.0.0", name="Otherthing", family=msi.new_guid(), codes=(msi.new_guid(), msi.new_guid()), folder="Otherthing")
-sleep = lambda seconds: ("Sleep", DEFERRED, f'cmd.exe /c "echo.>{LAB}\\asleep&ping -n {seconds} 127.0.0.1>nul"', 6480, "NOT REMOVE")
+sleep = lambda seconds, where: ("Sleep", DEFERRED, f'cmd.exe /c "if exist {LAB}\\sleepy (echo.>{LAB}\\asleep&ping -n {seconds} 127.0.0.1>nul)"',
+                                where, "NOT REMOVE")                # sleeps only while a file named sleepy exists
 
 
 def start_and_wait(package_file):
+    (LAB / "sleepy").touch()
     client = msiexec("/i", package_file, wait=False)
     log, limit = larkspur.latest_log, time.monotonic() + 60
     while not (LAB / "asleep").exists() and time.monotonic() < limit:
         time.sleep(0.2)
+    (LAB / "sleepy").unlink()
     return client, log
 
 
@@ -277,25 +310,28 @@ def leftovers() -> str:
 
 
 clean()
-client, _ = start_and_wait(package("2.4.0", actions=[sleep(9)]))
+client, _ = start_and_wait(package("2.4.0", actions=[sleep(9, 6480)]))
 began = time.monotonic()
 check("a second installation while one is running", 1618, msiexec("/i", other))
 print(f"        it answered after {time.monotonic() - began:.1f} s; the first one ended with {client.wait()}")
 
-for what_next in ("another product is installed next", "the same upgrade is started again"):
+slow = package("2.4.1", actions=[sleep(90, 3900)])                 # after the old version is gone, before the new files are there
+for what_next, following in (("another product is installed next", other), ("the same file is started again", slow),
+                             ("the next version is started", package("2.4.2"))):
     clean()
     msiexec("/i", p240)
-    slow = package("2.4.1", actions=[sleep(90)])
     client, log = start_and_wait(slow)
-    print("        in the second pass, before the engine is killed:", machine())
     subprocess.run(["taskkill", "/F", "/IM", "msiexec.exe"], capture_output=True)
     subprocess.run(["taskkill", "/F", "/IM", "PING.EXE"], capture_output=True)
-    look("the engine killed in the second pass", (client.wait(), machine()))
+    client.wait()
+    look("the engine killed halfway through an upgrade from 2.4.0 to 2.4.1", machine())
     print("        what it left:", leftovers())
-    (LAB / "asleep").unlink(missing_ok=True)
-    following = other if "another" in what_next else p241
-    look(what_next, (msiexec("/i", following), machine()))
-    quote(r"170[45]|[Ss]uspend|InProgress|in.progress|[Pp]revious.*install|Rollback|rollback", 8)
+    if following is other:
+        subprocess.run(["net", "start", "msiserver"], capture_output=True)
+        time.sleep(5)
+        look("  after starting the engine's service again", machine())
+    look("  " + what_next, (msiexec("/i", following), machine()))
+    quote(r"Server Locked|Error 170\d", 3)
     print("        what is left:", leftovers())
     msiexec("/x", product_code(other))
 
@@ -316,20 +352,29 @@ def upgrade_running(mode, *more):
         running.kill()
     print(f"        the program that was running (process {running.pid}) is", "still running" if alive else f"gone, exit code {running.returncode}")
     print("        its diary:", notes(DIARY))
-    return result, alive
+    return result, alive, running.pid
 
 
-result, alive = upgrade_running("window")
+result, alive, pid = upgrade_running("window")
 check("a silent upgrade closes the program without asking", ((0, whole("2.4.1")), False), (result, alive))
-quote(in_use, 6)
-result, alive = upgrade_running("register")
+quote(in_use, 8)
+look("  lines of the log with the number of the process", len([line for line in larkspur.latest_log.read_text(encoding="utf-16", errors="replace").splitlines() if re.search(rf"\b{pid}\b", line)]))
+result, alive, pid = upgrade_running("register")
 check("a program that registered is started again, in its new version", True, "larkspur 2.4.1 started (restarted)" in notes(DIARY))
 print("       ", result)
 subprocess.run(["taskkill", "/F", "/IM", "larkspur.exe"], capture_output=True)
-result, alive = upgrade_running("window", "MSIRESTARTMANAGERCONTROL=Disable")
-check("without the Restart Manager, a restart is asked for", (3010, True), (result[0], alive))
+result, alive, pid = upgrade_running("refuse")
+look("a program that refuses to close", (result, "still running" if alive else "gone"))
+quote(in_use, 12)
+result, alive, pid = upgrade_running("window", "MSIRESTARTMANAGERCONTROL=Disable")
+check("Restart Manager switched off on the command line: a restart is asked for", (3010, True), (result[0], alive))
+quote(in_use, 5)
+policy("DisableAutomaticApplicationShutdown", 1)
+result, alive, pid = upgrade_running("window")
+check("Restart Manager switched off by policy: a restart is asked for", (3010, True), (result[0], alive))
+policy("DisableAutomaticApplicationShutdown", None)
 print("       ", result[1])
-quote(in_use, 8)
+quote(in_use, 10)
 with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager") as key:
     try:
         print("        waiting for a restart:", [v for v in winreg.QueryValueEx(key, "PendingFileRenameOperations")[0] if "rbf" in v.lower() or "arkspur" in v][:4])

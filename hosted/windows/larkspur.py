@@ -17,6 +17,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
+[assembly: AssemblyTitle("Larkspur, a made-up program")]
 [assembly: AssemblyFileVersion("@NUMBERS@")]
 [assembly: AssemblyInformationalVersion("@VERSION@")]
 
@@ -46,29 +47,61 @@ static class Larkspur
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void OpenWindow(string mode)                    // "window", or "register" to ask to be started again
+    static void OpenWindow(string mode)       // "window"; "register" asks to be started again; "refuse" won't be closed
     {
         if (mode == "register") RegisterApplicationRestart("restarted", 0);
         Note("started (" + mode + ")");
         var window = new Form();
         window.Text = "Larkspur @VERSION@";
-        window.FormClosing += (sender, e) => Note("was told to close: " + e.CloseReason);
+        window.FormClosing += (sender, e) =>
+        {
+            e.Cancel = mode == "refuse";
+            Note("was told to close: " + e.CloseReason + (e.Cancel ? ", and refused" : ""));
+        };
         Application.Run(window);
     }
 }
 '''
 
 
-def compile_program(version: str, numbers: str = "") -> Path:
-    """The C# compiler that comes with every Windows makes the program. numbers is the version inside the file."""
-    numbers = numbers or ".".join((version.split("-")[0] + ".0.0").split(".")[:4])
-    folder = LAB / "programs" / f"{version}_{numbers}"
+def four_numbers(version: str) -> str:
+    return ".".join((version.split("-")[0] + ".0.0").split(".")[:4])
+
+
+def compile_program(version: str, numbers: str = "", language: str = "0") -> Path:
+    """The C# compiler that comes with every Windows makes the program. numbers is the version inside the file.
+    With a language, such as 1033 for US English, the version record is written by hand and needs rc.exe from the SDK."""
+    numbers = numbers or four_numbers(version)
+    folder = LAB / "programs" / f"{version}_{numbers}_{language}"
     if not (folder / "larkspur.exe").exists():
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "larkspur.cs").write_text(SOURCE.replace("@VERSION@", version).replace("@NUMBERS@", numbers))
         compiler = Path(os.environ["WINDIR"], r"Microsoft.NET\Framework64\v4.0.30319\csc.exe")
-        subprocess.run([compiler, "/nologo", "/out:larkspur.exe", "/r:System.Windows.Forms.dll", "larkspur.cs"],
-                       cwd=folder, check=True)
+        options = ["/nologo", "/out:larkspur.exe", "/r:System.Windows.Forms.dll", "larkspur.cs"]
+        if language != "0":
+            commas = numbers.replace(".", ",")
+            (folder / "record.rc").write_text(f"""1 VERSIONINFO
+FILEVERSION {commas}
+PRODUCTVERSION {commas}
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "{int(language):04X}04B0"
+    BEGIN
+      VALUE "FileVersion", "{version}"
+      VALUE "ProductVersion", "{version}"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", {language}, 1200
+  END
+END
+""")
+            kits = Path(os.environ["ProgramFiles(x86)"], r"Windows Kits\10\bin")
+            subprocess.run([max(kits.glob(r"10.*\x64\rc.exe")), "/nologo", "record.rc"], cwd=folder, check=True)
+            options.insert(1, "/win32res:record.res")
+        subprocess.run([compiler, *options], cwd=folder, check=True)
     return folder / "larkspur.exe"
 
 
@@ -76,13 +109,14 @@ serial = itertools.count(1)
 
 
 def package(version: str, *, name="Larkspur", family=FAMILY, product="", program: Path = None, numbers="", codes=(PROGRAM, SETTINGS),
-            place=2, refuse_newer=True, settings_flags=0, actions=(), per_user=False, folder="Larkspur", more_files={}) -> Path:
+            language="0", place=2, refuse_newer=True, settings_flags=0, actions=(), per_user=False, folder="Larkspur",
+            more_files={}) -> Path:
     """Write a package. place says where the old version is removed: 1 before the transaction, 2 at its start,
     3 at its end, 4 after it. actions are (name, type, command line, sequence number, condition)."""
-    made = LAB / "packages" / f"{name.lower().replace(' ', '-')}-{version}-{next(serial)}"
+    made = LAB / "packages" / f"{name.lower().replace(' ', '-')}-{version}-{os.getpid()}-{next(serial)}"
     made.mkdir(parents=True)
-    program = program or compile_program(version, numbers)
-    numbers = numbers or ".".join((version.split("-")[0] + ".0.0").split(".")[:4])
+    program = program or compile_program(version, numbers, language)
+    numbers = numbers or four_numbers(version)
     texts = {"help.txt": f"help for {version}\n", "settings.ini": f"theme=light ; default of {version}\n", **more_files}
     for file, text in texts.items():
         (made / file).write_text(text)
@@ -107,7 +141,7 @@ def package(version: str, *, name="Larkspur", family=FAMILY, product="", program
                       ("Settings", codes[1], "INSTALLDIR", 256 + settings_flags, None, keys["settings.ini"])],
         "Feature": [("Everything", None, "Everything", None, 1, 1, "INSTALLDIR", 0)],
         "FeatureComponents": [("Everything", "Program"), ("Everything", "Settings")],
-        "File": [(keys[file], component, f"FILE{n}|{file}", path.stat().st_size, numbers_, "0" if numbers_ else None, 0, n)
+        "File": [(keys[file], component, f"FILE{n}|{file}", path.stat().st_size, numbers_, language if numbers_ else None, 0, n)
                  for n, (file, path, component, numbers_) in enumerate(files, 1)],
         "Media": [(1, len(files), None, "#files.cab", None, None)],
         "Registry": [("InstallDir", -1, r"SOFTWARE\Larkspur", "InstallDir", "[INSTALLDIR]", "Program")],
@@ -151,7 +185,7 @@ UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
 def records() -> dict:
     """The products of ours that Windows lists as installed: {product code: version}."""
     found = {}
-    for hive, who in ((winreg.HKEY_LOCAL_MACHINE, ""), (winreg.HKEY_CURRENT_USER, " for one user")):
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
         try:
             key = winreg.OpenKey(hive, UNINSTALL)
         except OSError:
@@ -161,16 +195,27 @@ def records() -> dict:
             with winreg.OpenKey(key, code) as entry:
                 try:
                     if winreg.QueryValueEx(entry, "Publisher")[0] == "Nobody":
-                        found[code] = winreg.QueryValueEx(entry, "DisplayVersion")[0] + who
+                        for_one_user = product_info(code, "AssignmentType") == "0"
+                        found[code] = winreg.QueryValueEx(entry, "DisplayVersion")[0] + " for one user" * for_one_user
                 except OSError:
                     pass
     return found
 
 
+def product_info(product: str, what: str) -> str:
+    """Ask the engine about an installed product."""
+    text, size = ctypes.create_unicode_buffer(300), ctypes.c_uint32(300)
+    msi.call("MsiGetProductInfoW", product, what, text, ctypes.byref(size))
+    return text.value
+
+
+PATHS = ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+         (winreg.HKEY_CURRENT_USER, "Environment"))
+
+
 def path_entries() -> list:
     found = []
-    for hive, key in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
-                      (winreg.HKEY_CURRENT_USER, "Environment")):
+    for hive, key in PATHS:
         with winreg.OpenKey(hive, key) as entry:
             try:
                 found += [p for p in winreg.QueryValueEx(entry, "Path")[0].split(";") if "Larkspur" in p]
@@ -204,9 +249,15 @@ def machine(folder: Path = HOME) -> str:
                  last_word("help.txt"), len(path_entries()))
 
 
-def edit_settings():
-    time.sleep(1.1)
-    (HOME / "settings.ini").write_text("theme=dark ; changed by the customer\n")
+def edit_settings(safely=False):
+    """Change the settings as a customer would, a while after the installation. safely: write a new file, then rename it."""
+    time.sleep(5)
+    file, text = HOME / "settings.ini", "theme=dark ; changed by the customer\n"
+    if safely:
+        file.with_suffix(".new").write_text(text)
+        os.replace(file.with_suffix(".new"), file)
+    else:
+        file.write_text(text)
 
 
 def clean():
@@ -214,8 +265,14 @@ def clean():
     for code in records():
         msiexec("/x", code, "LETGO=1")
     shutil.rmtree(HOME, ignore_errors=True)
-    for file in (ACTIONS, DIARY, *LAB.glob("rule*.txt"), LAB / "asleep"):
+    for file in (ACTIONS, DIARY, *LAB.glob("rule*.txt"), LAB / "asleep", LAB / "sleepy"):
         file.unlink(missing_ok=True)
+    if left := path_entries():
+        print("        (still on a PATH after uninstalling, removed by hand:", left, ")")
+        for hive, key in PATHS:
+            with winreg.OpenKey(hive, key, 0, winreg.KEY_ALL_ACCESS) as entry:
+                text, kind = winreg.QueryValueEx(entry, "Path")
+                winreg.SetValueEx(entry, "Path", 0, kind, ";".join(p for p in text.split(";") if "Larkspur" not in p))
     if machine() != state():
         print("        (could not clean the machine:", machine() + ")")
 
@@ -226,9 +283,7 @@ def product_code(package_file: Path) -> str:
 
 def kept_copy(product: str) -> Path:
     """Where the engine keeps the database of an installed product."""
-    where, size = ctypes.create_unicode_buffer(300), ctypes.c_uint32(300)
-    msi.call("MsiGetProductInfoW", product, "LocalPackage", where, ctypes.byref(size))
-    return Path(where.value)
+    return Path(product_info(product, "LocalPackage"))
 
 
 # ---- reporting ---------------------------------------------------------------------------------------------------------

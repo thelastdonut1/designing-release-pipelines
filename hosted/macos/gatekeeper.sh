@@ -69,3 +69,9 @@ ditto -c -k --keepParent Larkspur.app larkspur.zip
 for file in larkspur.zip adhoc; do
   xcrun stapler staple "$file" >stapler.txt 2>&1; echo "stapling a ticket to $file: exit code $?"; sed 's/^/   /' stapler.txt | cut -c1-200 | tail -4
 done
+
+echo; echo "## A real program that is notarized and is a bare file: GitHub CLI 2.108.0"
+name=gh_2.108.0_macOS_arm64
+curl -sSLO "https://github.com/cli/cli/releases/download/v2.108.0/$name.zip" && unzip -q "$name.zip"
+codesign --verify --check-notarization -R=notarized -vv "$name/bin/gh" >codesign.txt 2>&1; echo "codesign asks Apple whether it is notarized: exit code $?"; sed 's/^/   /' codesign.txt
+xcrun stapler staple "$name/bin/gh" >stapler.txt 2>&1; echo "stapling its ticket to it: exit code $?"; sed "s|$lab/||; s/^/   /" stapler.txt | cut -c1-200 | tail -3
