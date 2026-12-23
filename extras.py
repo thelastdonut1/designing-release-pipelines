@@ -55,6 +55,7 @@ def git(*args, cwd=T):
 
 def part(name):
     def wrap(f):
+        if os.environ.get("ONLY") and not name.startswith(tuple(os.environ["ONLY"].split())): return
         try:
             f()
         except Exception as error:                       # one missing file must not hide the rest
@@ -175,7 +176,7 @@ def _():
 if not WIN:
     @part("appE/uploads")
     def _():
-        away = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if Path(p) != SCRIPTS)      # version 1 of aws lies there
+        away = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if Path(p).resolve() != SCRIPTS.resolve())      # version 1 of aws lies there (on a Mac behind a link)
         copy("ch12")
         lab("appE", "try_uploads.py", env={"PATH": away})
         lab("appE", "try_pointer.py", "../ch12/after/larkspur.yml", env={"PATH": away})

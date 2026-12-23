@@ -38,8 +38,10 @@ def build(work: Path, version: str, fails: str = "") -> Path:
 
 def rpm(work: Path, title: str, *command):
     (work / "diary").unlink(missing_ok=True)
-    done = subprocess.run(["rpm", "--dbpath", work / "database", "--nodeps", *command], capture_output=True, text=True)
+    done = subprocess.run(["rpm", "--dbpath", work / "database", "--nodeps", "--nosignature", *command], capture_output=True, text=True)
     print(f"\n{title}   (rpm exit code {done.returncode})")
+    if not (work / "diary").exists():
+        sys.exit("  no script has run. rpm said: " + done.stderr.replace(str(work), "").strip())
     for line in (work / "diary").read_text().splitlines():
         version, script, count, disk = line.split()
         print(f"  {version} {script:9} {count}   program on disk: {disk}")
