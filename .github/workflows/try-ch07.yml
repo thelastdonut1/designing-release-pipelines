@@ -72,6 +72,31 @@ jobs:
             "exit code $LASTEXITCODE"
           }
           exit 0
+      - name: The same program in two setup.exe files made by NSIS
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory C:\nsis | Out-Null
+          Copy-Item ch07\gate.py, ch07\larkspur.nsi, ch07\setup_exe\gate_nsis.py C:\nsis
+          Set-Location C:\nsis
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /DVERSION=2.4.0 /DBUILT=C:\old\dist\larkspur larkspur.nsi
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /DVERSION=2.4.1 /DBUILT=C:\release\dist\larkspur larkspur.nsi
+          "makensis says $LASTEXITCODE"
+          python gate.py list C:\release\dist\larkspur "Program Files/Larkspur" built.json
+          Get-ChildItem -Filter *-setup.exe | ForEach-Object { "$($_.FullName) $($_.Length)" }
+      - name: The gate in a container, NSIS
+        if: always()
+        shell: pwsh
+        run: |
+          $python = Split-Path (Get-Command python).Source
+          foreach ($run in @(@('2.4.1', 'larkspur-2.4.0-setup.exe'), @('2.4.1'), @('2.4.1', 'larkspur-2.4.1-setup.exe'))) {
+            [string[]]$arguments = $run
+            "`n== nsis: gate_nsis.py $arguments"
+            docker run --rm -v "${python}:C:\python:ro" -v "C:\nsis:C:\work:ro" -w C:\work `
+              mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -B gate_nsis.py @arguments
+            "exit code $LASTEXITCODE"
+          }
+          exit 0
       - name: Build the .msi packages
         shell: cmd
         working-directory: ch07
