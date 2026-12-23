@@ -1,0 +1,12 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {"type": "application", "name": "larkspur", "version": "main"}
+  },
+  "components": [
+    {"type": "library", "name": "pillow", "version": "10.0.1", "purl": "pkg:pypi/pillow@10.0.1"},
+    {"type": "library", "name": "platformdirs", "version": "3.10.0", "purl": "pkg:pypi/platformdirs@3.10.0"}
+  ]
+}
