@@ -1,0 +1,9 @@
+{
+  "name": "larkspur-viewer",
+  "version": "2.4.1",
+  "private": true,
+  "dependencies": {
+    "sharp": "0.35.6",
+    "ini": "6.0.0"
+  }
+}

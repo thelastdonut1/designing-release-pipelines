@@ -1,0 +1,12 @@
+version: 0.1
+log: {level: error, accesslog: {disabled: true}}
+storage:
+  s3:
+    accesskey: AKIDEXAMPLE
+    secretkey: not-a-secret
+    region: us-east-1
+    regionendpoint: http://127.0.0.1:46218
+    forcepathstyle: true
+    secure: false
+    bucket: larkspur-registry
+http: {addr: "127.0.0.1:46217"}

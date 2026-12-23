@@ -1,0 +1,13 @@
+{
+  "archive_twice.py": "needs a repository and one of its tags, see its first lines",
+  "exe_version.py": "needs a Windows program, see its first lines",
+  "fits.py": {"needs": ["node", "dpkg"]},
+  "release_record.py": "needs release files, see its first lines",
+  "spell.py": {"needs": ["node", "dpkg"]},
+  "stamp.py": {"needs": ["go"]},
+  "three_boxes.py": "needs three packages, see its first lines",
+  "two_products.py": "needs a copy of a large repository, see its first lines",
+  "two_promises.py": {"needs": ["cc"]},
+  "write_version.py": "write_version_demo.py runs it",
+  "last_line.py": "needs a list of tags, see its first lines"
+}

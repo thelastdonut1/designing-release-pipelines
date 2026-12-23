@@ -1,0 +1,115 @@
+name: Larkspur
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release, such as 2.4.1
+        required: true
+
+permissions: {}
+cache-mode: none
+
+jobs:
+  title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "Checking: $TITLE"
+          [[ "$TITLE" =~ ^(Add|Fix|Remove)" " ]]
+
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: larkspur-tools/setup-compiler@4f1c9d0e7a2b58c36d9e0f1a2b3c4d5e6f708192 # v1.4
+      - run: pip install --require-hashes -r requirements.txt
+      - run: python build.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: dist/
+
+  approve:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release-gate # somebody else looks at the build and says yes
+    steps:
+      - run: echo "Approved"
+
+  sign:
+    needs: approve
+    runs-on: windows-2022
+    environment: signing # not `release`, so its identity can't be used to upload
+    permissions:
+      id-token: write       # proves to both services which job is asking
+      attestations: write   # files the provenance record with the repository
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: dist/
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.SIGNING_CLIENT_ID }}
+          tenant-id: ${{ vars.SIGNING_TENANT_ID }}
+          allow-no-subscriptions: true
+      - uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: larkspur
+          certificate-profile-name: larkspur-release
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+      - name: Check the result the way a customer would
+        shell: pwsh
+        env:
+          PUBLISHER: ${{ vars.PUBLISHER }}
+        run: |
+          $files = @(Get-ChildItem dist -Filter *.exe)
+          if ($files.Count -eq 0) { throw "nothing to check" }
+          foreach ($file in $files) {
+            $s = Get-AuthenticodeSignature $file.FullName
+            if ($s.Status -ne "Valid") { throw "not validly signed" }
+            if ($s.SignerCertificate.Subject -cne $env:PUBLISHER) { throw "wrong signer" }
+            if (-not $s.TimeStamperCertificate) { throw "no timestamp" }
+          }
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write # traded for an upload right that expires
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: dist/
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/larkspur-publish
+          aws-region: us-east-1
+      - env:
+          VERSION: ${{ inputs.version }}
+        run: aws s3 cp dist/ "s3://larkspur-releases/$VERSION/" --recursive

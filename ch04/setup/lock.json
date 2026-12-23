@@ -1,0 +1,7 @@
+{
+  "Bucket": "larkspur-releases",
+  "ObjectLockConfiguration": {
+    "ObjectLockEnabled": "Enabled",
+    "Rule": {"DefaultRetention": {"Mode": "GOVERNANCE", "Years": 10}}
+  }
+}

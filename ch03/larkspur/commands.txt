@@ -1,0 +1,6 @@
+pack
+unpack
+list
+check
+repair
+watch

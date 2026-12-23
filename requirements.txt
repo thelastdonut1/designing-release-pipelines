@@ -1,3 +1,17 @@
-# Only a few programs need more than Python itself. Each chapter's text says which.
+# Only some programs need more than Python itself. Each chapter's README says which.
+asn1crypto
+awscli
+boto3
+conan
 cryptography
+cyclonedx-bom
+moto[server,s3]
+packaging
+pip-audit
+pytest
 sigstore
+tuf
+zizmor==1.33.1
+
+# Chapter 11 needs an old Pillow on purpose. There is no build of it for Python 3.12 or later.
+Pillow==9.5.0; python_version < "3.12"

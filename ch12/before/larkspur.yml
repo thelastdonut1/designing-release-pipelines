@@ -1,0 +1,31 @@
+name: Larkspur # UNSAFE ON PURPOSE: chapter 12 takes it apart. Never copy it into .github/workflows.
+on:
+  pull_request_target:
+  push:
+    tags: ["v*"]
+
+jobs:
+  title:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          title="${{ github.event.pull_request.title }}"
+          echo "Checking: $title"
+          [[ "$title" =~ ^(Add|Fix|Remove)" " ]]
+
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: larkspur-tools/setup-compiler@v1
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ hashFiles('requirements.txt') }}
+      - run: pip install -r requirements.txt
+      - run: python build.py
+      - run: python upload.py dist/*
+        env:
+          UPLOAD_KEY: ${{ secrets.UPLOAD_KEY }}

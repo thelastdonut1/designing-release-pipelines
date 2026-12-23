@@ -1,0 +1,9 @@
+{
+  "crash/symbols.py": {"Windows": "needs Linux on x86-64", "macOS": "needs Linux on x86-64", "needs": ["gcc", "objcopy"]},
+  "cross_check.py": "asks the package index about every version of a package, so run it by hand",
+  "make_old_release.py": "make_archive.py runs it",
+  "open_picture.py": {"needs": ["import PIL"]},
+  "shrink.py": {"needs": ["import PIL"]},
+  "two_doors.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["import PIL"]},
+  "workaround.py": {"Windows": "needs the Linux package of Pillow", "macOS": "needs the Linux package of Pillow", "needs": ["import PIL"]}
+}

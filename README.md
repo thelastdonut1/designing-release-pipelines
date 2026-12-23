@@ -1,6 +1,6 @@
 # Designing Release Pipelines: the code
 
-The programs from the book *Designing Release Pipelines: How software gets from a commit to a machine you don't control*.
+The programs from the book *Designing Release Pipelines: From commit to customer*.
 One folder per chapter. They are short, they make their own temporary files, and most of them need nothing but
 Python 3.11 or later.
 

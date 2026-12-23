@@ -1,0 +1,16 @@
+{
+  "abi.py": {"needs": ["g++", "ar"]},
+  "cache_history.py": {"needs": ["conan", "cc"]},
+  "deploy.py": {"needs": ["conan"]},
+  "forgotten.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["gcc", "objdump"]},
+  "inputs.py": "inputs_demo.py runs it",
+  "inputs_demo.py": {"needs": ["gcc"]},
+  "named.py": {"needs": ["npm"]},
+  "needs.py": "forgotten.py and ways.py use it",
+  "noise.py": {"needs": ["gcc"]},
+  "build_twice.py": {"needs": ["gcc"]},
+  "symbols.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["gcc", "clang", "objcopy"]},
+  "training.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["gcc"]},
+  "two_builds.py": {"needs": ["gcc"]},
+  "ways.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["gcc", "objdump", "go"]}
+}

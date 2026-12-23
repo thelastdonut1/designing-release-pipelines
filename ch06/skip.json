@@ -1,0 +1,6 @@
+{
+  "npm_latest_trap.py": {"needs": ["npm"]},
+  "rustup_channel.py": {"needs": ["rustup", "rustc"]},
+  "support_lines.py": "needs schedule.json from https://github.com/nodejs/Release",
+  "who_gets_it.py": {"needs": ["npm"]}
+}

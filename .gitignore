@@ -1,2 +1,12 @@
 __pycache__/
 .venv/
+node_modules/
+# What the programs make when you run them in place:
+ch09/data/
+ch10/out/
+ch11/archive/
+ch11/dist/
+ch11/releases*.json
+ch11/sboms/
+ch11/vex/
+ch13/world/

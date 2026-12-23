@@ -1,0 +1,11 @@
+{
+  "Bucket": "larkspur-internal",
+  "LifecycleConfiguration": {
+    "Rules": [{
+      "ID": "builds that never shipped",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "candidates/"},
+      "Expiration": {"Days": 30}
+    }]
+  }
+}
