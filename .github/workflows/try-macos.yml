@@ -1,0 +1,26 @@
+# Asks two versions of macOS about unsigned, ad hoc signed and changed programs, and installs a small package.
+name: try macos
+on:
+  push:
+    branches: [try/windows]
+    paths: [hosted/macos/**, .github/workflows/try-macos.yml]
+permissions:
+  contents: read
+concurrency:
+  group: try-macos
+  cancel-in-progress: true
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash hosted/macos/gatekeeper.sh
+      - run: bash hosted/macos/package.sh
+        if: always()

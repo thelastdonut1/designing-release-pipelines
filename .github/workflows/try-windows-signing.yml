@@ -1,0 +1,45 @@
+# Signs made-up programs with certificates that are made and thrown away on the runner, and asks Windows about them.
+name: try windows signing
+on:
+  push:
+    branches: [try/windows]
+    paths: [hosted/windows/signing.ps1, hosted/windows/real_cases.ps1, hosted/windows/check.ps1, hosted/windows/versions.ps1,
+            hosted/windows/real_download.ps1, .github/workflows/try-windows-signing.yml]
+permissions:
+  contents: read
+concurrency:
+  group: try-windows-signing
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+defaults:
+  run:
+    working-directory: hosted/windows
+jobs:
+  signing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python -c "import larkspur; print(larkspur.compile_program('2.4.1'))"
+      - run: ./versions.ps1
+        shell: pwsh
+      - run: python exe_version.py C:\larkspur-lab\versions\agree.exe C:\larkspur-lab\versions\zeros.exe
+        if: always()
+      - run: ./signing.ps1
+        if: always()
+        shell: powershell
+      - run: python windows_hash.py C:\larkspur-lab\signing\unsigned.exe C:\larkspur-lab\signing\signed.exe C:\larkspur-lab\signing\stripped.exe
+        if: always()
+      - run: ./real_cases.ps1 "$PWD\check.ps1"
+        if: always()
+        shell: pwsh
+      - run: ./real_download.ps1
+        if: always()
+        shell: powershell

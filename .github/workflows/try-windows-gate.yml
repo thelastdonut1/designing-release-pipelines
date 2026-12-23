@@ -1,0 +1,41 @@
+# Puts .msi files through the installer gate, on a hosted machine and in a container that has nothing but Windows.
+name: try windows gate
+on:
+  push:
+    branches: [try/windows]
+    paths: [hosted/windows/gate.py, hosted/windows/gate_windows.py, .github/workflows/try-windows-gate.yml]
+permissions:
+  contents: read
+concurrency:
+  group: try-windows-gate
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+defaults:
+  run:
+    working-directory: hosted/windows
+jobs:
+  gate:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the packages
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" >nul
+          python gate_windows.py build
+      - name: In a container with nothing but Windows
+        shell: pwsh
+        run: |
+          $image = 'mcr.microsoft.com/windows/servercore:ltsc2022'
+          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | Select-String servercore
+          $python = Split-Path (Get-Command python).Source
+          docker run --rm -e PYTHONUTF8=1 -v C:\larkspur-lab:C:\larkspur-lab -v "${python}:C:\python:ro" -v "${PWD}:C:\gate:ro" $image `
+            C:\python\python.exe -B C:\gate\gate_windows.py runtimes noise try
+      - name: On the hosted machine
+        if: always()
+        run: python gate_windows.py runtimes noise try

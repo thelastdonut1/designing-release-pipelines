@@ -1,0 +1,70 @@
+# Runs the real Windows Installer, winget and the Restart Manager on machines that are thrown away afterwards.
+name: try windows installer
+on:
+  push:
+    branches: [try/windows]
+    paths: [hosted/windows/msi.py, hosted/windows/larkspur.py, hosted/windows/try_installer.py, hosted/windows/running_program.py,
+            hosted/windows/from_powershell.ps1, hosted/windows/winget.ps1, .github/workflows/try-windows-installer.yml]
+permissions:
+  contents: read
+concurrency:
+  group: try-windows-installer
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+defaults:
+  run:
+    working-directory: hosted/windows
+jobs:
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python try_installer.py
+      - run: python running_program.py C:\larkspur-lab\running D:\running
+        if: always()
+      - name: Packages with fixed names
+        if: always()
+        shell: python
+        run: |
+          import shutil, sys
+          sys.path.insert(0, ".")
+          from larkspur import package
+          shutil.copy(package("2.4.1"), "good.msi")
+          shutil.copy(package("2.4.1", actions=[("Fail", 3106, "cmd.exe /c exit 1", 6490, "NOT REMOVE")]), "broken.msi")
+      - run: ./from_powershell.ps1 "$PWD\good.msi" "$PWD\broken.msi"
+        if: always()
+        shell: pwsh
+      - run: ./from_powershell.ps1 "$PWD\good.msi" "$PWD\broken.msi"
+        if: always()
+        shell: powershell
+  winget:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Two packages
+        shell: python
+        run: |
+          import os, sys
+          sys.path.insert(0, ".")
+          from larkspur import FAMILY, package, product_code
+          good, other = package("2.4.1"), package("2.4.0")
+          with open(os.environ["GITHUB_ENV"], "a") as file:
+              file.write(f"GOOD={good}\nOTHER={other}\nPRODUCT={product_code(good)}\nFAMILY={FAMILY}\n")
+      - run: ./winget.ps1 $env:GOOD $env:OTHER $env:PRODUCT $env:FAMILY
+        shell: powershell
