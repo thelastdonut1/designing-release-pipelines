@@ -55,5 +55,7 @@ stripped["verificationMaterial"]["tlogEntries"] = []
 (work / "stripped.json").write_text(json.dumps(stripped))
 for what, file in (("gh, network cut off", "bundle.json"), ("gh, log entry removed", "stripped.json")):
     code, _ = tool("gh", "attestation", "verify", str(work / "sigstore.tgz"), "--bundle", str(work / file), "--digest-alg", "sha512",
-                   "--custom-trusted-root", str(roots), "-R", "sigstore/sigstore-js", env=no_network)
+                   "--custom-trusted-root", str(roots), "-R", "sigstore/sigstore-js",
+                   "--signer-workflow", "sigstore/sigstore-js/.github/workflows/release.yml", "--source-ref", "refs/heads/main",
+                   env=no_network)
     print(f"{what:28}{'verified' if code == 0 else 'refused'}")

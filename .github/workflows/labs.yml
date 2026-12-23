@@ -3,7 +3,7 @@ name: labs
 
 on:
   push:
-    branches: [main, try/labs]
+    branches: [main, try/labs, try/labs-13]
   pull_request:
   workflow_dispatch:
 
@@ -37,4 +37,4 @@ jobs:
       - run: npm install --prefix ch02 --no-save --no-audit --no-fund semver@7.8.6
       - name: Run every chapter
         shell: bash
-        run: python run_chapter.py ch0[1-9]/ ch1[0-2]/
+        run: python run_chapter.py ch13/

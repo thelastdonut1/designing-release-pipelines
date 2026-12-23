@@ -2,7 +2,9 @@ __pycache__/
 .venv/
 node_modules/
 # What the programs make when you run them in place:
-ch09/data/
+ch09/data/*
+!ch09/data/unmerged/
+ch09/data/unmerged/trusted_root.jsonl
 ch10/out/
 ch11/archive/
 ch11/dist/

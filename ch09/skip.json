@@ -9,5 +9,6 @@
   "signed_list.py": {"needs": ["minisign"]},
   "signed_tag.py": {"needs": ["gpg"]},
   "stamp_list.py": {"needs": ["openssl"]},
-  "appended_data.py": "needs a signed Windows installer, see its first lines"
+  "appended_data.py": "needs a signed Windows installer, see its first lines",
+  "which_branch.py": {"needs": ["gh"]}
 }
