@@ -1,0 +1,6 @@
+larkspur-{version}-win-x64.zip
+larkspur-{version}-setup.exe
+larkspur-{version}-linux-x64.tar.gz
+larkspur-{version}-sbom.json
+larkspur-{version}-notes.md
+larkspur-{version}-SHA256SUMS

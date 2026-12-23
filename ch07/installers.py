@@ -155,6 +155,20 @@ def undo_log_late(machine: Path, plan: list):
 def side_by_side(machine: Path, files: dict, version: str):
     """Everything on PATH or in the registry names programs/larkspur/current, never a version."""
     home = machine / "programs/larkspur"
+    current = home / "current"
+    in_use = current.read_text() if current.exists() else ""
+    folder = home / (version if in_use != version else version + "-again")
+    clear(folder)                                         # an earlier attempt, never in use
+    for path, text in files.items():
+        if path.startswith("programs/larkspur/"):
+            write(folder / Path(path).name, text)
+    write(home / "current.new", folder.name)
+    replace(home / "current.new", current)                # the commit
+
+
+def side_by_side_careless(machine: Path, files: dict, version: str):
+    """An earlier version of these lines. It never asks whether the folder that it empties is in use."""
+    home = machine / "programs/larkspur"
     clear(home / version)                                 # left by an earlier attempt
     for path, text in files.items():
         if path.startswith("programs/larkspur/"):
@@ -168,8 +182,8 @@ if __name__ == "__main__":
     states, root = {"none": {}, "2.4.0": V240, "2.4.1": V241}, Path(machine)
     if engine == "recover":
         recover(root)
-    elif engine == "side_by_side":
-        side_by_side(root, states[end], end)
+    elif engine.startswith("side_by_side"):
+        globals()[engine](root, states[end], end)
     else:
         globals()[engine](root, make_plan(states[start], states[end]))
     print(steps)

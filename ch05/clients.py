@@ -13,4 +13,3 @@ def dist(files=FILES):
         for name in files:
             (Path(folder) / f"larkspur-2.4.1-{name}").write_text(f"contents of {name}\n")
         yield folder
-

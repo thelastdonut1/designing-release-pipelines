@@ -9,10 +9,5 @@
       "Null": {"s3:if-none-match": "true"},
       "Bool": {"s3:ObjectCreationOperation": "true"}
     }
-  }, {
-    "Effect": "Allow",
-    "Principal": "*",
-    "Action": "s3:GetObject",
-    "Resource": "arn:aws:s3:::larkspur-releases/*"
   }]
 }

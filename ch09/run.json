@@ -8,5 +8,7 @@
   "package_index.py": 0,
   "renamed.py minisign": 0,
   "signed_list.py minisign": 0,
-  "pwsh -NoProfile -File signing_check/cases.ps1": 0
+  "pwsh -NoProfile -File signing_check/cases.ps1": 0,
+  "spare_key.py minisign": 0,
+  "list_by_hand.py minisign": 0
 }

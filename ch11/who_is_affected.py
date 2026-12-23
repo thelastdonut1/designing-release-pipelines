@@ -11,7 +11,7 @@ HERE = Path(__file__).parent
 
 
 def load(path):
-    return json.loads((HERE / path).read_text())
+    return json.loads((HERE / path).read_bytes())
 
 
 def parts_of(thing):

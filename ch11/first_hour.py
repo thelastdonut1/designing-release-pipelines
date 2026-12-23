@@ -5,6 +5,16 @@
 
 One look compares the parts lists with the advisory record. The other opens the archived
 files and searches the compiled ones for the library's name. Standard library only.
+
+For your own product, write a releases.json with one entry for each release you shipped:
+
+    [{"version": "1.0.0", "sbom": "sboms/one.cdx.json", "file": "archive/one.zip"},
+     {"version": "0.9.0", "sbom": null, "file": "unpacked/old"}]
+
+"sbom" is null if there is no parts list. "file" is a zip or the folder of an unpacked
+installer. Without it, the program looks for Larkspur's zip.
+
+No advisory record yet? Give it a file that holds {}. Then only the second look can answer.
 """
 import sys
 
@@ -32,6 +42,8 @@ def first_hour(advisory, word, canary):
     record = load(advisory)
     if record.get("withdrawn"):
         raise SystemExit(f"{record['id']} was withdrawn on {record['withdrawn']}")
+    if "affected" not in record:             # nobody has written a record yet
+        record = {"id": "no record yet", "affected": []}
     packages = {(row["package"]["ecosystem"], row["package"]["name"])
                 for row in record["affected"] if "package" in row}
     sees = seen(record, canary)
@@ -42,7 +54,7 @@ def first_hour(advisory, word, canary):
     todo = {}
     for release in load("releases.json"):
         version, (verdict, _) = release["version"], ask(release, record)
-        archive = HERE / f"archive/larkspur-{version}-win-x64.zip"
+        archive = HERE / release.get("file", f"archive/larkspur-{version}-win-x64.zip")
         files = None                         # None: no file kept. []: looked, found nothing
         if archive.exists():
             files = [name.rpartition("/")[2] for name in compiled_with(archive, word)]

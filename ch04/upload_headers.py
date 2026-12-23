@@ -1,17 +1,20 @@
-"""What Amazon's own tools put into an upload. Nothing leaves this machine.
-Needs: pip install botocore awscli.  python upload_headers.py"""
+"""What Amazon's own tools put into an upload, and what the command says when a name is taken. Nothing leaves this machine.
+
+    python upload_headers.py [/path/to/aws]          needs: pip install botocore awscli
+
+Without a path it uses the `aws` beside this Python. The text speaks of version 2.44.7."""
 import base64, hashlib, http.server, os, shutil, subprocess, sys, tempfile, threading
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 import botocore.session
 from botocore.config import Config
 
-WANTED = ("if-none-match", "x-amz-sdk-checksum-algorithm", "x-amz-checksum-crc32", "x-amz-trailer", "content-md5")
+WANTED = ("if-none-match", "x-amz-sdk-checksum-algorithm", "x-amz-checksum-crc32", "x-amz-checksum-crc64nvme", "x-amz-trailer", "content-md5")
 seen = []
 
 
 class Store(http.server.BaseHTTPRequestHandler):
-    """Accepts every upload and writes down its headers."""
+    """Writes down the headers of every upload, and accepts it unless the name says that it is taken."""
     protocol_version = "HTTP/1.1"
 
     def do_PUT(self):
@@ -23,8 +26,9 @@ class Store(http.server.BaseHTTPRequestHandler):
         else:
             self.rfile.read(int(self.headers.get("Content-Length") or 0))
         seen.append({k.lower(): v for k, v in self.headers.items()})
-        self.send_response(200); self.send_header("ETag", '"x"')
-        self.send_header("Content-Length", "0"); self.end_headers()
+        no = b"<Error><Code>PreconditionFailed</Code><Message>taken</Message></Error>" if "taken" in self.path else b""
+        self.send_response(412 if no else 200); self.send_header("ETag", '"x"')
+        self.send_header("Content-Length", str(len(no))); self.end_headers(); self.wfile.write(no)
 
     def log_message(self, *args):
         pass
@@ -41,17 +45,25 @@ for what, extra in (("nothing known about the file", {}), ("its hash is known", 
         "Bucket": "larkspur-releases", "Key": "releases/2.4.1/setup.exe", **extra})
     print(f"{what:30}", dict(parse_qsl(urlsplit(link).query))["X-Amz-SignedHeaders"])
 
-print("== the command line tool")
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Store)
 threading.Thread(target=server.serve_forever, daemon=True).start()
-bin = Path(sys.executable).parent
-env = dict(os.environ, AWS_ACCESS_KEY_ID="x", AWS_SECRET_ACCESS_KEY="x", AWS_DEFAULT_REGION="us-east-1", NO_PROXY="*", no_proxy="*",
-           AWS_ENDPOINT_URL=f"http://127.0.0.1:{server.server_address[1]}", AWS_PAGER="", PATH=f"{bin}{os.pathsep}{os.environ['PATH']}")
+env = {k: v for k, v in os.environ.items() if not k.startswith("AWS")} | dict(
+    AWS_ACCESS_KEY_ID="x", AWS_SECRET_ACCESS_KEY="x", AWS_DEFAULT_REGION="us-east-1", NO_PROXY="*", no_proxy="*",
+    AWS_ENDPOINT_URL=f"http://127.0.0.1:{server.server_address[1]}", AWS_PAGER="",
+    PATH=f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}")
+tool = sys.argv[1] if len(sys.argv) > 1 else shutil.which("aws", path=env["PATH"])
+print("== the command line tool,", subprocess.run([tool, "--version"], env=env, capture_output=True, text=True).stdout.split()[0])
 with tempfile.TemporaryDirectory() as home:
     Path(home, "setup.exe").write_bytes(b"installer bytes")
-    for command in (["s3", "cp", "setup.exe", "s3://larkspur-releases/releases/2.4.1/setup.exe"],
-                    ["s3api", "put-object", "--bucket", "larkspur-releases", "--key", "releases/2.4.1/setup.exe",
-                     "--body", "setup.exe", "--if-none-match", "*"]):
-        subprocess.run([shutil.which("aws", path=env["PATH"]), *command], cwd=home, env=env, check=True, capture_output=True)
-        print(f"{' '.join(command[:2]):18}", {k: v for k, v in seen.pop().items() if k in WANTED})
+    env["HOME"] = env["USERPROFILE"] = home
+    for name in ("setup.exe", "taken.exe"):
+        place = ["--bucket", "larkspur-releases", "--key", f"releases/2.4.1/{name}", "--body", "setup.exe"]
+        for command in (["s3", "cp", "setup.exe", f"s3://larkspur-releases/releases/2.4.1/{name}"],
+                        ["s3", "cp", "setup.exe", f"s3://larkspur-releases/releases/2.4.1/{name}", "--no-overwrite"],
+                        ["s3api", "put-object", *place, "--if-none-match", "*"]):
+            r = subprocess.run([tool, *command], cwd=home, env=env, capture_output=True, text=True)
+            said = (r.stderr.strip() or r.stdout.strip() or "(nothing)").splitlines()[-1][:110] if name == "taken.exe" or r.returncode else ""
+            print(f"{name}  {' '.join(command[:2])} {command[-2] if command[-2].startswith('--') else command[-1] if command[-1].startswith('--') else '':16}"
+                  f" exit code {r.returncode:3}", {k: v for k, v in seen[-1].items() if k in WANTED} if seen else "sent nothing", said)
+            seen.clear()
 server.shutdown()

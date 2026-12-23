@@ -12,5 +12,6 @@
   "symbols.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["gcc", "clang", "objcopy"]},
   "training.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["gcc"]},
   "two_builds.py": {"needs": ["gcc"]},
-  "ways.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["gcc", "objdump", "go"]}
+  "ways.py": {"Windows": "needs Linux", "macOS": "needs Linux", "needs": ["gcc", "objdump", "go"]},
+  "repeatable.py": "runs the build command that you give it, see its first lines"
 }

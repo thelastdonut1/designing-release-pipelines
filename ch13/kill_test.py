@@ -2,7 +2,7 @@
 
     python kill_test.py            four ways of keeping the record, one kill each
     python kill_test.py --twice    the best way only, and kill the second run at every moment too
-    python kill_test.py --swap     the best way only: between two runs, put another build in the first one's place
+    python kill_test.py --swap     the best way only: put another build in the first one's place, or take it away
 """
 import collections, pathlib, shutil, subprocess, sys, tempfile
 
@@ -74,19 +74,21 @@ def kill_twice(policy):
     return results
 
 
-def swap():
-    """The record has no hash of the file it is about, so the second run doesn't notice."""
+def swap(change):
+    """Between two runs, something happens to the built file. The record knows its hash, so the second run stops."""
     with tempfile.TemporaryDirectory() as tmp:
         world = pathlib.Path(tmp) / "world"
         run(world, "--die", "9")                           # the upload is done, the page isn't
-        (world / "work" / FILE).write_text("larkspur 2.4.1, built a second time")
+        change(world / "work" / FILE)
         last = run(world)
-        return last.stdout.splitlines()[-1], verdict(world, last)
+        assert not any((world / "page").iterdir()), "it went on with a file that nobody released"
+        return (last.stdout + last.stderr).splitlines()[-1]
 
 
 if __name__ == "__main__":
     if "--swap" in sys.argv:
-        print(*swap(), sep=" The verdict: ")
+        print("swapped:", swap(lambda file: file.write_text("larkspur 2.4.1, built a second time")))
+        print("missing:", swap(lambda file: file.unlink()))
         sys.exit()
     if "--twice" in sys.argv:
         print("killed twice:", dict(kill_twice("both")))

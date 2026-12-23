@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as folder:
             result = slots.start(root, run)
             show("  start: " + result, root)
             if result.endswith("is running"):
-                slots.confirm(root)
+                slots.confirm(root, offered)
                 break
     slots.clean(root)
     show("  confirmed, old slot removed", root)

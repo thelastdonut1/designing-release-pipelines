@@ -16,7 +16,7 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 **Half a release**
 
-- `half_release.py`: stops an upload at every possible point: what does a customer see?.
+- `half_release.py`: stops an upload at every possible point: what does a customer see?
 
 **The wrong people get in**
 
@@ -25,7 +25,7 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 **The reply that never came**
 
-- `lost_reply.py`: the upload worked and the answer got lost. What does the second try do?.
+- `lost_reply.py`: the upload worked and the answer got lost. What does the second try do?
 
 **The right name on the wrong file**
 

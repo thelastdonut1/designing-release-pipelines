@@ -1,0 +1,70 @@
+# A release that somebody starts by hand. The public tag appears after the build and before the first publication.
+#
+# To try it, copy it to .github/workflows/release.yml on the default branch of a repository of your own (GitHub shows
+# the button only then), with version.txt and agree.py beside your code, and replace the lines marked "yours".
+# Then: Actions > release > Run workflow.
+# The steps of the job "tag" ran on GitHub on December 23, 2026, with a test name. The file as a whole hasn't.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version in version.txt, such as 2.4.1
+        required: true
+
+permissions: {} # each job asks for what it needs
+
+concurrency:
+  group: release # one release at a time
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04 # yours: one job for each system that you ship for
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          VERSION: ${{ inputs.version }}
+        run: python3 agree.py "v$VERSION" # the tag to be made. So v2.4.1 is refused here, or it would become vv2.4.1
+      - run: mkdir dist && cp version.txt dist/larkspur.txt # yours: build, test and sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  tag:
+    needs: build                     # no build, no tag
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write                # the right to push
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "refs/tags/v$VERSION"
+
+  publish:
+    needs: tag                       # no tag, no publishing
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # to make the release page
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist/
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: gh release create "v$VERSION" dist/* --verify-tag --title "Larkspur $VERSION" --notes "See the change log."

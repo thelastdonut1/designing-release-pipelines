@@ -15,6 +15,7 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 - `wrong_channel.py`: a candidate that knows it is a beta, promoted byte for byte.
 - `only_the_name.py`: proves that a rebuild changed only the name: `python only_the_name.py typescript 5.9.1-rc 5.9.2`. Needs the network.
+- `which_channel.py`: where an installed copy keeps its channel: outside the package, so that one file can serve every audience.
 - `who_gets_it.py`: a candidate goes into a package index: who is given it without asking? Needs npm.
 
 **A few customers first**
@@ -24,8 +25,8 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 **What five percent can tell you**
 
 - `fleet.py`: 10,000 installed copies, a release with a fault, and the pointer that moves back.
-- `detect.py`: how many copies must run a release before a rare failure shows up?.
-- `placebo.py`: is it the new code that crashes, or the updating?.
+- `detect.py`: how many copies must run a release before a rare failure shows up?
+- `placebo.py`: is it the new code that crashes, or the updating?
 
 **You can't move it back**
 

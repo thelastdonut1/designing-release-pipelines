@@ -1,0 +1,187 @@
+# Chapter 12's workflow with the settings of Chapter 13 in it: the clock, the option for a rehearsal and the certificate
+# that goes with it, two time limits, and the note on the run's summary page. To see only the difference:
+# git diff --no-index ../ch12/after/larkspur.yml release.yml
+name: Larkspur
+run-name: Larkspur ${{ inputs.version }}${{ inputs.publish && ' ' || ' (dry run)' }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release, such as 2.4.1
+        required: true
+      publish:
+        description: Publish it. Otherwise this is a rehearsal
+        type: boolean
+        default: false
+  schedule:
+    - cron: "23 4 * * 1" # Mondays at 4:23, UTC
+
+permissions: {}
+cache-mode: none
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30 # GitHub's own limit is 360 (Chapter 13)
+    permissions:
+      contents: read
+    outputs:
+      unsigned: ${{ steps.unsigned.outputs.artifact-id }}
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the version that was typed with the source
+        run: |
+          declared="$(head -n 1 version.txt)"
+          VERSION="${VERSION:-$declared}" # a clock types nothing
+          [ "$VERSION" = "$declared" ] || { echo "The source says $declared"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not x.y.z"; exit 1; }
+      - uses: larkspur-tools/setup-compiler@4f1c9d0e7a2b58c36d9e0f1a2b3c4d5e6f708192 # v1.4
+      - run: pip install --require-hashes -r requirements.txt
+      - run: python build.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: unsigned
+        with:
+          name: unsigned
+          path: dist/
+          if-no-files-found: error
+
+  describe: # runs none of the code that it describes
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # to ask whether the gate has a reviewer
+    steps:
+      - name: Stop if nobody would be asked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/release-gate" \
+            --jq '.protection_rules[].type' | grep -x required_reviewers
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # with all tags, to find the last release
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.unsigned }}
+          path: dist/
+      - name: Show what is waiting for a yes
+        env:
+          VERSION: ${{ inputs.version || 'rehearsal' }}
+          PAGE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          last="$(git describe --tags --abbrev=0 --match 'v*' ||
+            git rev-list --max-parents=0 HEAD | tail -n 1)" # no tag yet: the first commit
+          {
+            echo "## Larkspur $VERSION, from $GITHUB_REF_NAME at ${GITHUB_SHA::7}"
+            echo "[Everything since $last]($PAGE/compare/$last...$GITHUB_SHA)"
+            echo '```text'
+            # the workflows, and whatever steers your own build
+            git diff --stat "$last" HEAD -- .github build.py requirements.txt
+            (cd dist && sha256sum -- *)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  approve:
+    needs: describe
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.publish && 'release-gate' || 'signing-test' }}
+    steps:
+      - run: echo "Approved"
+
+  sign:
+    needs: [build, approve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.publish && 'signing' || 'signing-test' }}
+    permissions:
+      id-token: write # traded for signatures, never for a key
+    outputs:
+      signed: ${{ steps.signed.outputs.artifact-id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.unsigned }}
+          path: dist/
+      - uses: larkspur-tools/sign@b7d20c4e91f3a6580d1e2c3b4a5968778695a4b3 # v2.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures-sign # who signed which bytes
+          path: signatures.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: signed
+        with:
+          name: signed
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish # a rehearsal ends here, and so does a run without a form
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # the job: longer than everything in it
+    concurrency:
+      group: larkspur-publish
+      queue: max # each release waits for its turn
+    environment: release
+    permissions:
+      id-token: write # traded for an upload right that expires
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.signed }}
+          path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: signatures-*
+          path: evidence/
+      # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/larkspur-publish
+          aws-region: us-east-2
+      - name: Publish
+        timeout-minutes: 40 # the step: a little shorter, so that the message names it
+        run: | # each name once, then a look at what is stored (Chapter 4)
+          cd dist
+          ls -- * # an empty folder stops the job here
+          for file in *; do
+            aws s3api put-object --bucket larkspur-releases --if-none-match "*" \
+              --key "releases/$VERSION/$file" --body "$file" || true
+          done
+          aws s3 cp "s3://larkspur-releases/releases/$VERSION/" ../stored/ --recursive
+          diff -r . ../stored
+      - run: | # the pointer moves last, and only to the newest version
+          newest="$(aws s3 ls s3://larkspur-releases/releases/ |
+            awk '{print $2}' | sort -V | tail -n 1)"
+          if [ "$newest" = "$VERSION/" ]; then
+            echo "{\"version\": \"$VERSION\"}" > latest.json
+            aws s3api put-object --bucket larkspur-releases --key latest.json \
+              --body latest.json --cache-control max-age=300
+          else
+            echo "latest.json stays as it is, because the newest release is $newest"
+          fi
+      - run: | # the papers go into a store of their own, in the same way (Chapter 10)
+          cd evidence
+          find * -type f | while read -r file; do
+            aws s3api put-object --bucket larkspur-evidence --if-none-match "*" \
+              --key "$VERSION/$GITHUB_RUN_ID/$file" --body "$file" || true
+          done
+          aws s3 cp "s3://larkspur-evidence/$VERSION/$GITHUB_RUN_ID/" ../filed/ --recursive
+          diff -r . ../filed
+      - name: Say what to do next
+        if: failure() || cancelled()
+        run: |
+          {
+            echo "Part of $VERSION may be public. Look from outside, as a customer would."
+            echo "Then press **Re-run failed jobs**, never **Re-run all jobs**."
+          } >> "$GITHUB_STEP_SUMMARY"

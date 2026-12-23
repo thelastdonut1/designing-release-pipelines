@@ -1,0 +1,54 @@
+workflow:                               # only a version tag starts a pipeline
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+build:
+  stage: build
+  image: python:3.13.18-slim            # name both images by digest before you use this
+  script: test "v$(head -n 1 version.txt)" = "$CI_COMMIT_TAG" && python build.py
+  artifacts:
+    paths: [dist/]
+
+.amazon:                                # what the next two jobs have in common
+  image: { name: "amazon/aws-cli:2.44.7", entrypoint: [""] }
+  variables:
+    GIT_STRATEGY: empty                 # they get the files, and no source
+    AWS_DEFAULT_REGION: us-east-2
+    AWS_WEB_IDENTITY_TOKEN_FILE: /tmp/token
+  before_script:
+    - printf %s "$AWS_TOKEN" > /tmp/token
+
+hand-over:                              # its role may add files to a private store
+  extends: .amazon
+  stage: test
+  dependencies: [build]                 # brings files, and variables that job has set
+  id_tokens:
+    AWS_TOKEN: { aud: larkspur-build }
+  variables:
+    AWS_ROLE_ARN: arn:aws:iam::123456789012:role/larkspur-build
+  script:
+    - test -z "$(find . -type l)"       # a link could point at a secret of this job
+    - aws s3 cp dist/ "s3://larkspur-builds/candidates/$CI_PIPELINE_ID/" --recursive
+
+publish:
+  extends: .amazon
+  stage: deploy
+  dependencies: []                      # no other job can set a variable here
+  environment: release                  # waits here, if the settings say so
+  resource_group: release               # one at a time
+  id_tokens:
+    AWS_TOKEN: { aud: sts.amazonaws.com }
+  variables:
+    AWS_ROLE_ARN: arn:aws:iam::123456789012:role/larkspur-publish
+  script:
+    - aws s3 cp "s3://larkspur-builds/candidates/$CI_PIPELINE_ID/" dist/ --recursive
+    - VERSION="${CI_COMMIT_TAG#v}"
+    - |                                 # each name once, then a look at what is stored
+      for file in dist/*; do
+        aws s3api put-object --bucket larkspur-releases --if-none-match "*" \
+          --key "releases/$VERSION/${file##*/}" --body "$file" || true
+      done
+    - aws s3 cp "s3://larkspur-releases/releases/$VERSION/" stored/ --recursive
+    - (cd dist && sha256sum -- *) > built
+    - (cd stored && sha256sum -- *) > found
+    - test "$(cat built)" = "$(cat found)"
