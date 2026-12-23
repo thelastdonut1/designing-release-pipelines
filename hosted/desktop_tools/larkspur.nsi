@@ -19,9 +19,11 @@ InstallDir "$PROGRAMFILES64\Larkspur"
 InstallDirRegKey HKLM "Software\Larkspur" "InstallDir"
 ; Without this line a silent installation skips a file that it can't write, goes on, and reports success.
 AllowSkipFiles off
-; Without these two the installer has no version record at all.
+; Without these lines the installer has no version record at all. (Without the text FileVersion, PowerShell shows none of the texts.)
 VIProductVersion "${VERSION}.0"
+VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileDescription" "Larkspur ${VERSION} setup"
 Page instfiles
 UninstPage instfiles
 
