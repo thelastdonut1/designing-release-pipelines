@@ -26,9 +26,13 @@ rm root$home/legacy.txt; build 2.4.1; install 2.4.1
 echo "settings after the upgrade: $(cat $home/settings.ini)"
 install 2.4.0
 
-echo; echo "## A package whose last script fails"
-printf '#!/bin/sh\nexit 1\n' > scripts/postinstall; chmod 755 scripts/postinstall
+echo; echo "## A package whose first script fails, then one whose last script fails"
+printf '#!/bin/sh\nexit 1\n' > scripts/preinstall; chmod 755 scripts/preinstall
 build 2.4.2 --scripts scripts; install 2.4.2
+mv scripts/preinstall scripts/postinstall
+build 2.4.3 --scripts scripts; install 2.4.3
+printf '#!/bin/sh\nexit 0\n' > scripts/postinstall
+build 2.4.3 --scripts scripts; echo "the cause is fixed, and it runs again"; install 2.4.3
 
 echo; echo "## Removing it"
 echo "files that the receipt names: $(pkgutil --files $id | tr '\n' ' ')"
