@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: try-windows-gate
+  group: try-windows-gate-in-two-places
   cancel-in-progress: true
 env:
   PYTHONUTF8: "1"
@@ -17,8 +17,13 @@ defaults:
     working-directory: hosted/windows
 jobs:
   gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        where: [container, hosted machine]
+    name: in a ${{ matrix.where }}
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,13 +34,13 @@ jobs:
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" >nul
           python gate_windows.py build
       - name: In a container with nothing but Windows
+        if: matrix.where == 'container'
         shell: pwsh
         run: |
-          $image = 'mcr.microsoft.com/windows/servercore:ltsc2022'
           docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | Select-String servercore
           $python = Split-Path (Get-Command python).Source
-          docker run --rm -e PYTHONUTF8=1 -v C:\larkspur-lab:C:\larkspur-lab -v "${python}:C:\python:ro" -v "${PWD}:C:\gate:ro" $image `
-            C:\python\python.exe -B C:\gate\gate_windows.py runtimes noise try
+          docker run --rm -e PYTHONUTF8=1 -v C:\larkspur-lab:C:\larkspur-lab -v "${python}:C:\python:ro" -v "${PWD}:C:\gate:ro" `
+            mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -B C:\gate\gate_windows.py runtimes noise try
       - name: On the hosted machine
-        if: always()
-        run: python gate_windows.py runtimes noise two
+        if: matrix.where == 'hosted machine'
+        run: python gate_windows.py runtimes two noise
