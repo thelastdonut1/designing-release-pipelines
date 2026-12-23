@@ -1,0 +1,385 @@
+# The steps of pipeline/ on GitHub Actions, for three platforms. Pushing a tag starts it.
+#
+#   check -> build (three machines) -> assemble -> draft -> publish -> look -> promote
+#                                                             |                   |
+#                                       somebody approves: "beta"              "stable"
+#
+# Set these up in the repository's settings first. This file can't do it for you:
+#   - Environments called beta and stable, each with required reviewers, and open to tags
+#     named v* only. If nobody set an environment up, GitHub creates it when a job first
+#     names it, without any protection. Then nobody is asked, and a new release goes to
+#     everybody. So the check job looks for the reviewers.
+#   - Release immutability. Without it, whoever can write to the repository can replace the
+#     files of a published release.
+#   - A ruleset for tags named v*, so that few people can make them and nobody moves them.
+#
+# If a run stops, its summary page says what to do. The button is "Re-run failed jobs".
+# "Re-run all jobs" deletes the files that this run has built, and begins again.
+#
+# In a private repository, attestations need GitHub Enterprise Cloud, and so do required
+# reviewers. On other plans the check job stops, because nothing would be signed and nobody
+# asked. Sign with a key of your own there, as pipeline/sign.py does.
+#
+# Steps that wait for another machine have a time limit, shorter than their job's. A step
+# that runs out of time has failed. A job that does counts as cancelled, and `failure()`
+# doesn't notice.
+#
+# The actions are pinned to commits, with the release they belong to in a comment.
+name: Release
+run-name: Release ${{ github.ref_name }}
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}                     # a job gets what it asks for below, and nothing else
+
+cache-mode: none                    # no caches, so nothing from another run gets in
+
+concurrency:                        # the same tag pushed twice: one run after the other
+  group: release-${{ github.ref }}
+  cancel-in-progress: false         # never stop a release halfway
+
+defaults:
+  run:
+    shell: bash                     # everywhere, and a step stops at the first failure
+
+env:
+  TAG: ${{ github.ref_name }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  check:
+    name: May this become a release?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read                # check out the code, look for an earlier release
+      actions: read                 # read how the environments are protected
+    steps:
+      - name: Are signatures possible here?
+        if: ${{ github.event.repository.private && vars.ENTERPRISE_CLOUD != 'true' }}
+        run: |
+          echo "::error::Attestations in a private repository need Enterprise Cloud." \
+            "If you have it, set the repository variable ENTERPRISE_CLOUD to true."
+          exit 1
+      - name: Will somebody be asked?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/evidence     # settings change, so keep what they were on this day
+          for environment in beta stable; do
+            settings="out/evidence/environment-$environment.json"
+            gh api "repos/$GH_REPO/environments/$environment" > "$settings" || true
+            asks='any(.protection_rules[]; .type == "required_reviewers")'
+            if ! jq --exit-status "$asks" "$settings"; then
+              echo "::error::The environment $environment has no required reviewers."
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-settings      # assemble takes everything that is called built-...
+          path: out
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Is the number free?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          taken=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          if grep --line-regexp --fixed-strings "$TAG" <<< "$taken"; then
+            echo "::error::$TAG is published already. Another build needs another number."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Do the tag, the commit and the program agree?
+        run: python3 -m pipeline release "${TAG#v}" --until check
+
+  build:
+    name: Build for ${{ matrix.platform }}
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, platform: linux-x64 }
+          - { runner: windows-2025, platform: win-x64 }
+          - { runner: macos-15, platform: macos-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read                # this job runs other people's code: it gets no more
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17   # exact, and one that exists for all three systems
+      - name: Build, test and describe
+        timeout-minutes: 10
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          python -m pipeline release "${TAG#v}" --until describe --build "$GITHUB_RUN_ID"
+          mkdir -p out/evidence
+          mv "work/runs/${TAG#v}/files" out/files
+          mv "work/runs/${TAG#v}/progress.json" "out/evidence/progress-$PLATFORM.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-${{ matrix.platform }}
+          path: out
+          if-no-files-found: error
+          overwrite: true           # when this job is run again
+          retention-days: 7         # only on its way to the next job
+
+  assemble:
+    name: Make one release of three builds, and sign it
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read                # check out pipeline/manifest.py
+      id-token: write               # prove to the signing service which workflow this is
+      attestations: write           # store the signed statement
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: built-*
+          path: release
+          merge-multiple: true
+      - name: Count, compare and tie together
+        run: |
+          python3 -m pipeline.manifest make release/files "${TAG#v}" "$GITHUB_SHA" \
+            "$GITHUB_RUN_ID" linux-x64 macos-arm64 win-x64
+          mv release/files/*.test.json release/evidence/    # the manifest has their hashes
+      - name: Sign
+        id: sign
+        timeout-minutes: 5
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/files/*
+      - name: Pack the evidence
+        # GitHub deletes this run after 90 days, or whatever the repository says. What has
+        # to last goes into one zip: the test reports, what every step said, the settings
+        # that the check job saw, and the signature. This project is public, and so are its
+        # logs, so the zip goes on the release page. If yours isn't, send it to a private
+        # store that can't delete (chapters 4 and 10 of the book).
+        env:
+          SIGNATURE: ${{ steps.sign.outputs.bundle-path }}
+        run: |
+          cp "$SIGNATURE" release/evidence/provenance.sigstore.json
+          cd release/evidence
+          python3 -m zipfile -c "../files/larkspur-${TAG#v}-evidence.zip" ./*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/files
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 35        # an approval may take 30 days, and publish needs this
+
+  draft:
+    name: Upload out of sight, and check
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write               # make a release. Even to see a draft takes this much
+      attestations: read            # find the signature again
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: files
+      - name: Remove what an earlier attempt left
+        # Only drafts that a workflow made. What a person has prepared stays, and we stop.
+        run: |
+          gh api --paginate "repos/$GH_REPO/releases" --jq '.[]' > releases.json
+          jq --raw-output --arg tag "$TAG" 'select(.tag_name == $tag) |
+            "\(.id) draft=\(.draft) by=\(.author.login)"' releases.json > there.txt
+          if grep --invert-match 'draft=true by=github-actions\[bot\]$' there.txt; then
+            echo "::error::$TAG is published, or somebody has prepared a draft for it."
+            exit 1
+          fi
+          while read -r id _; do
+            gh api --method DELETE "repos/$GH_REPO/releases/$id"
+          done < there.txt
+      - name: Upload to a draft
+        timeout-minutes: 5
+        # The notes begin with the exact command that tells customers if a file is ours.
+        run: |
+          check="gh attestation verify manifest.json --repo $GH_REPO"
+          check+=" --signer-workflow $GH_REPO/.github/workflows/release.yml"
+          check+=" --source-ref $GITHUB_REF --deny-self-hosted-runners"
+          printf 'To check a file, put its name here:\n~~~\n%s\n~~~\n' "$check" > notes.md
+          gh release create "$TAG" files/* --draft --prerelease --verify-tag \
+            --title "Larkspur ${TAG#v}" --notes-file notes.md --generate-notes
+      - name: Download it again and check everything
+        timeout-minutes: 5
+        # Without the workflow and the tag, the last command would accept a file from any
+        # branch in this repository, merged or not.
+        run: |
+          gh release download "$TAG" --dir downloaded
+          diff --recursive files downloaded
+          python3 -m pipeline.manifest check downloaded
+          gh attestation verify downloaded/manifest.json --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" \
+            --deny-self-hosted-runners
+      - name: Show it to whoever has to approve
+        run: |
+          last=$(gh release view --json tagName --jq .tagName || true)
+          {
+            echo "**$TAG** is commit $GITHUB_SHA."
+            if [ -n "$last" ]; then
+              echo "Changes since $last, and the workflows and lockfiles matter most:" \
+                "https://github.com/$GH_REPO/compare/$last...$TAG"
+            fi
+            printf '\n~~~\n%s\n~~~\n' "$(cd files && sha256sum -- *)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish to beta
+    needs: draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: beta               # waits here until a reviewer approves
+    permissions:
+      contents: write               # change the draft into a release
+      actions: read                 # ask who approved it
+    outputs:
+      files: ${{ steps.same.outputs.files }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: files
+      - name: Is it out already?
+        id: out
+        # If the answer to our last step got lost, this job runs again. It looks before it
+        # acts, because a release that is out is locked, and takes no more files.
+        run: |
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+      - name: Write down who approved it
+        if: ${{ steps.out.outputs.draft == 'true' }}
+        timeout-minutes: 3
+        # GitHub deletes that together with the run.
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/approvals" > said.json
+          jq --arg manifest "$(sha256sum files/manifest.json | cut -c 1-64)" \
+            '{at: (now | todate), manifest_sha256: $manifest,
+              approvals: map({by: .user.login, state, comment,
+                environments: [.environments[].name]})}' \
+            said.json > "larkspur-${TAG#v}-approval.json"
+          gh release upload "$TAG" "larkspur-${TAG#v}-approval.json" --clobber
+      - name: Is it still what we checked?
+        id: same
+        timeout-minutes: 3
+        # The approval may have taken days, and drafts and tags can be changed meanwhile.
+        run: |
+          (cd files && sha256sum -- *) | sort > checked.txt
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.digest)  \(.name)"' |
+            sed 's/^sha256://' | grep --invert-match 'approval\.json$' | sort > there.txt
+          if ! diff checked.txt there.txt; then
+            echo "::error::Somebody has changed the files. If they are still a draft, run" \
+              "the job 'Upload out of sight, and check' again. It starts from ours."
+            exit 1
+          fi
+          commit=$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)
+          if [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG was moved to $commit"
+            exit 1
+          fi
+          { echo "files<<END"; cat checked.txt; echo "END"; } >> "$GITHUB_OUTPUT"
+      - name: Publish
+        if: ${{ steps.out.outputs.draft == 'true' }}
+        timeout-minutes: 3
+        # One field changes from true to false, and strangers see all files at once. As a
+        # pre-release it is there for beta customers, and `latest` still means the old one.
+        run: gh release edit "$TAG" --draft=false
+
+  look:
+    name: Look from outside
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {}                 # a customer has none either
+    steps:
+      - name: Get every file without a login, and compare
+        # GitHub's website can go on saying "not found" for a while after a release is out,
+        # so this asks again for ten minutes. In a private repository it always says so.
+        if: ${{ !github.event.repository.private }}
+        timeout-minutes: 15
+        env:
+          FILES: ${{ needs.publish.outputs.files }}     # on each line a hash and a name
+        run: |
+          while read -r _ name; do
+            curl --fail --location --no-progress-meter --remote-name --max-time 120 \
+              --retry 40 --retry-delay 20 --retry-max-time 600 --retry-all-errors \
+              "https://github.com/$GH_REPO/releases/download/$TAG/$name"
+          done <<< "$FILES"
+          sha256sum --check --strict <<< "$FILES"
+          python3 "larkspur-${TAG#v}-linux-x64.zip" --version
+
+  promote:
+    name: Promote to stable
+    needs: look
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: stable             # waits here, up to 30 days, while beta tries it
+    concurrency:                    # two at once could leave the older one on top, so
+      group: move-latest            # promotions take turns, and
+      queue: max                    # none is dropped while it waits
+    permissions:
+      contents: write               # move "latest"
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Give it to everybody
+        timeout-minutes: 3
+        # A fix for an old line is for everybody on that line. `latest` never moves back.
+        run: |
+          gh release list --exclude-drafts --exclude-pre-releases --limit 1000 \
+            --json tagName --jq '.[].tagName' > stable.txt
+          newest=$(echo "$TAG" | sort --version-sort stable.txt - | tail -n 1)
+          if [ "$newest" = "$TAG" ]; then latest=true; else latest=false; fi
+          gh release edit "$TAG" --prerelease=false --latest="$latest"
+
+  stopped:
+    name: What to do now
+    needs: [check, build, assemble, draft, publish, look, promote]
+    if: >-
+      ${{ always() && (contains(needs.*.result, 'failure') ||
+      contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Write it on the summary page
+        env:
+          PUBLISH: ${{ needs.publish.result }}
+        run: |
+          case "$PUBLISH" in
+            success) echo "**$TAG is public.** Don't delete it: somebody may have it" \
+              "already. Repair what is in the way, or release a newer version." ;;
+            skipped) echo "**This run has published nothing.** The tag $TAG is public," \
+              "so a repair that needs another commit needs another number too." ;;
+            *) echo "**$TAG may be public.** Look at the release page first." ;;
+          esac >> "$GITHUB_STEP_SUMMARY"
+          echo "To go on, press *Re-run failed jobs*. *Re-run all jobs* would delete the" \
+            "files that this run has built." >> "$GITHUB_STEP_SUMMARY"
