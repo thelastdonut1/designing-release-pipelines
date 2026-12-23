@@ -1,0 +1,57 @@
+# Somebody cancels this run. Which programs hear about it?
+name: cancelled by hand
+
+on:
+  push:
+    branches: ["try/exec"]
+
+permissions: {}
+
+jobs:
+  hears:
+    strategy:
+      fail-fast: false
+      matrix:
+        start: ["python program.py", "exec python program.py"]
+    name: ${{ matrix.start }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      START: ${{ matrix.start }}
+    steps:
+      - name: Write the program
+        run: |
+          cat > program.py <<'PROGRAM'
+          import signal, time
+          notes = open("notes.txt", "a", buffering=1)
+          def note(text):
+              print(time.strftime("%H:%M:%S", time.gmtime()), text, file=notes)
+          for number in (signal.SIGINT, signal.SIGTERM):
+              signal.signal(number, lambda number, frame: note(signal.Signals(number).name))
+          for line in range(150):
+              note(f"working, line {line}")
+              time.sleep(1)
+          note("finished")
+          PROGRAM
+          printf '%s\necho "the script goes on"\n' "$START" > step.sh
+      - name: The step that is cancelled
+        run: . ./step.sh
+      - name: Later, look at the program's notes
+        if: always()
+        run: |
+          echo "now $(date -u +%T)"; tail -n 22 notes.txt
+          sleep 3
+          echo "now $(date -u +%T)"; tail -n 1 notes.txt
+
+  # Asks GitHub's website without a token for releases that don't exist, and for one that does.
+  stranger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      WEB: https://github.com/${{ github.repository }}/releases
+    steps:
+      - run: |
+          for path in tag/v0.0.1-try.99 download/v0.0.1-try.99/small.txt tag/v0.0.1-try.99 download/v0.0.1-try.99/small.txt tag/try-token-by-workflow; do
+            echo "== $path"
+            curl -s -D - -o /dev/null "$WEB/$path" | tr -d '\r' | grep -i -E '^(HTTP|date|age|cache-control|expires|etag|vary|via|x-cache|x-served|server|location)'
+          done

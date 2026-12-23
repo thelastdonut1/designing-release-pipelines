@@ -1,0 +1,78 @@
+# Signs a made-up file and looks at what the record says. At most two records: one for a push, one for a start by hand.
+name: attest a made-up file
+
+on:
+  push:
+    branches: ["try/attest"]
+  workflow_dispatch:
+    inputs:
+      note:
+        description: Any text
+        required: true
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - env:
+          NOTE: ${{ inputs.note }}
+        run: |
+          echo "a made-up file, run $GITHUB_RUN_ID, note: $NOTE" | tee made-up.txt
+          sha256sum made-up.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: made-up.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: made-up
+          path: made-up.txt
+
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NOTE: ${{ inputs.note }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: made-up
+      - name: Check the file, a changed file, and other expectations
+        run: |
+          set +e
+          gh --version | head -1
+          check() { echo; echo "\$ gh attestation verify $*"; gh attestation verify "$@" 2>&1 | cut -c1-300 | tail -n 14; echo "exit code ${PIPESTATUS[0]}"; }
+          cp made-up.txt changed.txt && echo "one more line" >> changed.txt
+          gh attestation download made-up.txt --repo "$REPO" > /dev/null; mv sha256*.jsonl record.jsonl; wc -l record.jsonl
+          check made-up.txt --repo "$REPO"
+          check changed.txt --repo "$REPO"
+          check changed.txt --repo "$REPO" --bundle record.jsonl
+          check made-up.txt --repo "${REPO%/*}/another-repository" --bundle record.jsonl
+          check made-up.txt --repo "$REPO" --source-ref refs/heads/main
+          check made-up.txt --repo "$REPO" --source-ref "$GITHUB_REF"
+          check made-up.txt --repo "$REPO" --signer-workflow "$REPO/.github/workflows/labs.yml"
+          check made-up.txt --repo "$REPO" --signer-workflow "$REPO/.github/workflows/try-attest.yml"
+      - name: The same check without a network
+        run: |
+          set +e
+          gh attestation trusted-root > roots.jsonl; wc -l roots.jsonl
+          sudo --preserve-env=GH_TOKEN unshare --net sh -c 'curl -s -m 5 https://github.com > /dev/null; echo "curl without a network: exit code $?"
+            gh attestation verify made-up.txt --repo "$1" --bundle record.jsonl --custom-trusted-root roots.jsonl > offline.txt 2>&1; echo "gh without a network: exit code $?"; tail -n 5 offline.txt' sh "$REPO"
+      - name: What the record says
+        run: |
+          gh attestation verify made-up.txt --repo "$REPO" --format json > result.json
+          echo "records: $(jq length result.json)"
+          jq '.[0].verificationResult.statement' result.json
+          jq '.[0].verificationResult.signature.certificate' result.json
+          jq -c '.[0].verificationResult.verifiedTimestamps' result.json
+          echo "typed into the form: '$NOTE', found in the record $(grep -c -F "${NOTE:-nothing was typed}" result.json) times"
