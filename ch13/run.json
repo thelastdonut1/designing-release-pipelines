@@ -1,0 +1,8 @@
+{
+  "release.py world --die 7": null,
+  "release.py world": 0,
+  "kill_test.py": 0,
+  "kill_test.py --twice": 0,
+  "kill_test.py --swap": 0,
+  "overdue.py dates.json 2026-12-22 2027-01-20": 1
+}
