@@ -3,9 +3,9 @@
     python rpm_walk.py          needs rpm and rpmbuild (Fedora: rpm-build; Debian and Ubuntu: rpm)
 
 Everything happens in a private folder with a package database of its own. rpm accepts our unsigned packages, and leaves out
-plugins: with them, Ubuntu's RPM 6 gives each script a /tmp of its own, without our folder in it. The number behind each script is how many
-versions of the package will be left when RPM is done with that package. Two scripts fail on purpose: the last one of 2.4.2,
-when its files are in place, and the first one of 2.4.3, before there are any.
+plugins: with them, Ubuntu's RPM 6 gives each script a /tmp of its own, without our folder in it. The number behind each
+script is how many versions of the package will be left when RPM is done with that package. Two scripts fail on purpose: the
+last one of 2.4.2, when its files are in place, and the first one of 2.4.3, before there are any.
 """
 import os, shutil, subprocess, sys, tempfile
 from pathlib import Path

@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -142,6 +143,9 @@ def microsoft(folder: Path) -> None:
 
 
 if __name__ == "__main__":
+    aws = subprocess.run(["aws", "--version"], capture_output=True, text=True).stdout.split()[0]
+    if not aws.startswith("aws-cli/2"):
+        sys.exit(f"needs version 2 of the AWS command line, and the PATH leads to {aws}")
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     with tempfile.TemporaryDirectory() as folder:
         amazon(Path(folder))
