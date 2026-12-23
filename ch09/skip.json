@@ -1,0 +1,14 @@
+{
+  "authenticode.py": "needs a signed Windows program, see its first lines",
+  "authenticode_changes.py": "needs a signed Windows program, see authenticode.py",
+  "linux_packages.py": "needs an .rpm and a .deb, see its first lines",
+  "macos_pages.py": "needs a signed macOS program, see its first lines",
+  "package_index.py": {"Windows": "needs Ubuntu's public keys", "macOS": "needs Ubuntu's public keys", "needs": ["gpgv"]},
+  "renamed.py": {"needs": ["minisign"]},
+  "show_certificate.py": "needs a signed Windows program, see its first lines",
+  "signed_list.py": {"needs": ["minisign"]},
+  "signed_tag.py": {"needs": ["gpg"]},
+  "stamp_list.py": {"needs": ["openssl"]},
+  "appended_data.py": "needs a signed Windows installer, see its first lines",
+  "which_branch.py": {"needs": ["gh"]}
+}

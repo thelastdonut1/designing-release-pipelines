@@ -1,0 +1,12 @@
+{
+  "get_data.py": 0,
+  "npm_line.py": 0,
+  "npm_record.py": 0,
+  "npm_record_tampered.py": 0,
+  "who_signed.py": 0,
+  "which_branch.py": 0,
+  "package_index.py": 0,
+  "renamed.py minisign": 0,
+  "signed_list.py minisign": 0,
+  "pwsh -NoProfile -File signing_check/cases.ps1": 0
+}
