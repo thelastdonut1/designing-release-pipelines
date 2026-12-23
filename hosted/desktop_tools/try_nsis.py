@@ -4,7 +4,7 @@
 
 Every line that begins with "as expected" or "SURPRISE" was compared with an answer written down before the first run.
 """
-import os, platform, subprocess, time, winreg
+import os, platform, subprocess, sys, time
 from pathlib import Path
 from answers import check, look, surprises, title
 from larkspur import DIARY, HOME, LAB, build, clean, compile_only, files_there, machine, records, says, version_record
@@ -167,6 +167,7 @@ check("2.4.0 over 2.4.1: not refused, everything goes back", (0, "larkspur 2.4.0
 look("  afterwards", machine())
 
 look("what Windows says about the installer itself", version_record(p241))
+look("  read with exe_version.py", subprocess.run([sys.executable, "exe_version.py", p241], capture_output=True, text=True).stderr.strip().split("\n")[-1])
 
 # ----------------------------------------------------------------------------------------------------------------------------
 title("5. The program is running")

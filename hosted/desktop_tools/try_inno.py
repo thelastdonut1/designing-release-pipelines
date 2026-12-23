@@ -13,6 +13,7 @@ from processes import Locked, Running, close, press, run
 
 LAB.mkdir(exist_ok=True)
 print(platform.platform(), "|", compiler_version())
+look("iscc on the PATH", shutil.which("iscc"))
 
 NEW = "2.4.1: engine.dll help.txt larkspur.exe settings.ini theme.txt"
 WHOLE = {"2.4.0": "2.4.0: engine.dll help.txt larkspur.exe legacy.txt settings.ini | record 2.4.0 | larkspur 2.4.0 with engine 2.4.0 | shortcut yes, value yes",
@@ -154,32 +155,44 @@ pending(forget=True)
 
 # ----------------------------------------------------------------------------------------------------------------------------
 title("2c. It fails by itself")
-FAIL = "[Code]\nprocedure Fail; begin RaiseException('made to fail'); end;"
-broken = setup("2.4.0", more=f"[Files]\nSource: \"{build('2.4.0')['help.txt']}\"; DestDir: \"{{app}}\"; DestName: \"last.txt\"; AfterInstall: Fail\n{FAIL}")
+OLD, FILES = build("2.4.0"), build("2.4.1")
+
+
+def blocked(name="blocked.txt"):
+    """Somebody has made a folder with the name of a file that the installer wants to write."""
+    (HOME / name).mkdir(parents=True, exist_ok=True)
+
+
+at_the_end = setup("2.4.0", {**OLD, "blocked.txt": OLD["help.txt"]})
 clean()
-code = install(broken)
-check("a first installation fails at its last file", WHOLE["nothing"], machine())
-look("  exit code", code)
-quote(broken, r"exception|Rolling|exit code|Message box", 6)
-broken = setup("2.4.1", more=f"[Files]\nSource: \"{build('2.4.1')['help.txt']}\"; DestDir: \"{{app}}\"; DestName: \"last.txt\"; AfterInstall: Fail\n{FAIL}")
+blocked()
+check("a first installation fails at its last file: everything is taken back", (5, WHOLE["nothing"]), (install(at_the_end), machine()))
+quote(at_the_end, r"xception|Rolling|exit code|MoveFile|Defaulting", 6)
+after_the_program = setup("2.4.1", {"larkspur.exe": FILES["larkspur.exe"], "blocked.txt": FILES["help.txt"], **FILES})
 fresh()
-code = install(broken)
-check("an upgrade fails at its last file: a mixture", False, machine() == WHOLE["2.4.0"])
-look("  exit code", code)
+blocked()
+BROKEN = "larkspur 2.4.1 doesn't start: MissingMethodException"
+check("an upgrade fails after its first file: the program doesn't start", (5, BROKEN, "2.4.0"), (install(after_the_program), says(), records()[0][2]))
 look("  afterwards", machine())
-check("the old installer again, to go back: success, and still broken", (0, "larkspur 2.4.1 doesn't start: MissingMethodException", "2.4.0"),
-      (install(p240), says(), records()[0][2]))
-look("  afterwards", machine())
+check("the old installer again, to go back: success, and still broken", (0, BROKEN, "2.4.0"), (install(p240), says(), records()[0][2]))
+check("the same, but its files have the flag ignoreversion: 2.4.0 is back", (0, WHOLE["2.4.0"]),
+      (install(setup("2.4.0", flags="ignoreversion")), machine()))
+fresh()
+blocked()
+install(after_the_program)
 check("the new installer without the fault repairs it", (0, WHOLE["upgraded"]), (install(p241), machine()))
-late = setup("2.4.1", more=FAIL, registry='Root: HKA; Subkey: "Software\\Larkspur"; ValueType: string; ValueName: "Second"; ValueData: "2"; '
-             "Flags: uninsdeletevalue; AfterInstall: Fail")
+late = setup("2.4.1", registry='Root: HKLM; Subkey: "SECURITY\\Larkspur"; ValueType: string; ValueName: "x"; ValueData: "nobody may write here"')
 fresh()
-code = install(late)
-check("it fails after the shortcut and the registry value were written: the old version loses both", ([], "no"),
-      (shortcuts(), machine().rsplit("value ")[-1]))
-look("  exit code", code)
+check("an upgrade fails after the shortcut and the registry value were written", 5, install(late))
+check("  the old version has lost both", ([], "no"), (shortcuts(), machine().rsplit("value ")[-1]))
 look("  afterwards", machine())
-quote(late, r"Rolling|Deleting", 9)
+quote(late, r"Rolling|Deleting|RegCreateKeyEx", 9)
+for text, words in (("raises an error", "RaiseException('oops')"), ("says Abort", "Abort")):
+    fresh()
+    package = setup("2.4.1", more=f"[Files]\nSource: \"{FILES['help.txt']}\"; DestDir: \"{{app}}\"; DestName: \"last.txt\"; AfterInstall: Mistake\n"
+                    f"[Code]\nprocedure Mistake; begin {words}; end;")
+    look(f"a function of the script (AfterInstall) {text}", (install(package), records()[0][2], says()))
+    quote(package, r"oops|xception|Abort", 4)
 
 # ----------------------------------------------------------------------------------------------------------------------------
 title("3. Finding the old version")
@@ -282,7 +295,9 @@ code, line, still = while_running("window", mutex)
 check("AppMutex: refused at the start, nothing changed", (1, WHOLE["2.4.0"], True), (code, line, still))
 later = setup("2.4.1", flags_of={"larkspur.exe": "restartreplace", "engine.dll": "restartreplace"})
 code, line, still = while_running("refuse", later, "/RESTARTEXITCODE=3010")
-check("restartreplace on the program and its library", (3010, True), (code, still))
+check("restartreplace on the program and its library, but it refuses to close: that comes first", (5, True), (code, still))
+code, line, still = while_running("refuse", later, "/NOCLOSEAPPLICATIONS /RESTARTEXITCODE=3010")
+check("the same with /NOCLOSEAPPLICATIONS", (3010, True), (code, still))
 look("  afterwards", line)
 look("  at the next restart", [f"{Path(a).name} -> {Path(b).name if b else '(deleted)'}" for a, b in pending(forget=True)])
 
@@ -309,6 +324,11 @@ fresh()
 (HOME / "settings.ini").write_text("theme=dark ; the customer's\n")
 check("onlyifdoesntexist uninsneveruninstall keeps them", (0, "?"), (install(keep), files_there()["settings.ini"]))
 uninstall()
-look("  and after the uninstaller", files_there())
+check("  but the uninstaller still has them on the list of 2.4.0", {}, files_there())
+clean()
+install(keep)
+(HOME / "settings.ini").write_text("theme=dark ; the customer's\n")
+uninstall()
+check("  with the flag from the first version on, they stay", ["settings.ini"], list(files_there()))
 
 print(f"\n{len(surprises)} surprises" + "".join(f"\n  {text}" for text in surprises))

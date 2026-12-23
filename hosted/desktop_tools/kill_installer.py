@@ -18,6 +18,7 @@ Run it as an administrator, and only on a machine that you can throw away. Close
 "name" is how the entry in Windows' list of installed programs begins. "ignore" names files that differ after every
 installation. First we watch the upgrade, to learn when it makes its first change and its last. The kills are spread
 evenly between the two. A kill ends the installer with everything that it has started, and nothing gets to clean up.
+"A mixture" of files is all right if each version has a folder of its own. What counts is what the program says when it starts.
 """
 import collections, contextlib, ctypes, fnmatch, hashlib, json, os, shutil, subprocess, sys, time, winreg
 from ctypes import wintypes
