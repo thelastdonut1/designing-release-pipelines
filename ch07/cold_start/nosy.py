@@ -14,4 +14,16 @@ Path("meddling.iss").write_text(good.replace("\n[Icons]", '''
 Filename: "{win}\\win.ini"; Section: "Larkspur"; Key: "Installed"; String: "yes"
 
 [Icons]''', 1), encoding="utf-8")
+# a task for Windows' scheduler that the uninstaller forgets. Its file lies beside a folder that the gate skips
+Path("task.iss").write_text(good.replace("\n[Icons]", '''
+[Run]
+Filename: "{sys}\\schtasks.exe"; Parameters: "/create /tn Larkspur /tr notepad.exe /sc daily /ru SYSTEM /f"; Flags: runhidden
+
+[Icons]''', 1), encoding="utf-8")
 Path("note.txt").write_text("from Larkspur's installer\n", encoding="utf-8")
+gate = Path("gate.py").read_text(encoding="utf-8")
+for name in ("ProgramData/USOPrivate/", "Windows/Panther/", "Windows/System32/MsDtc/Trace/", "Windows/System32/Tasks/Microsoft/Windows/",
+             "Windows/Tasks/SA.DAT"):
+    assert gate.count(f'"{name}",') == 1, name
+    gate = gate.replace(f'"{name}",', "")
+Path("gate_without.py").write_text(gate, encoding="utf-8")

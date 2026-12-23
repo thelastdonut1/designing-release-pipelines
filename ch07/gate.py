@@ -20,13 +20,15 @@ DRIVE = Path(os.environ["SystemDrive"] + "\\") if WINDOWS else Path("/")
 HOME = Path.home().as_posix().removeprefix(DRIVE.as_posix()) + "/"               # reported as ~/, whoever runs the gate
 SUCCESS = (0, 3010, 1641)                      # Windows Installer adds "restart needed" and "restart begun" to the usual 0
 SKIP = (                                       # the system's own books and logs, which change without us
-    "Config.Msi/", "ProgramData/Microsoft/", "ProgramData/USOShared/", "ProgramData/regid.", "System Volume Information/",
-    "Windows/Installer/", "Windows/Logs/", "Windows/Microsoft.NET/", "Windows/Prefetch/", "Windows/ServiceProfiles/",
-    "Windows/ServiceState/", "Windows/SoftwareDistribution/", "Windows/System32/LogFiles/", "Windows/System32/SleepStudy/",
-    "Windows/System32/config/", "Windows/System32/spp/", "Windows/System32/sru/", "Windows/System32/wbem/",
-    "Windows/System32/wdi/", "Windows/System32/winevt/", "Windows/Temp/", "Windows/WinSxS/", "Windows/WindowsUpdate.log",
-    "Windows/appcompat/", "Windows/bootstat.dat", "Windows/servicing/", "~/AppData/Local/Microsoft/",
-    "~/AppData/Local/Temp/", "~/NTUSER.DAT", "~/ntuser.dat", r"[HKLM] SOFTWARE\Classes\Installer",
+    "Config.Msi/", "ProgramData/Microsoft/", "ProgramData/USOPrivate/", "ProgramData/USOShared/", "ProgramData/regid.",
+    "System Volume Information/", "Windows/Installer/", "Windows/Logs/", "Windows/Microsoft.NET/", "Windows/Panther/",
+    "Windows/Prefetch/", "Windows/ServiceProfiles/", "Windows/ServiceState/", "Windows/SoftwareDistribution/",
+    "Windows/System32/LogFiles/", "Windows/System32/MsDtc/Trace/", "Windows/System32/SleepStudy/",
+    "Windows/System32/Tasks/Microsoft/Windows/", "Windows/System32/config/", "Windows/System32/spp/", "Windows/System32/sru/",
+    "Windows/System32/wbem/", "Windows/System32/wdi/", "Windows/System32/winevt/", "Windows/Tasks/SA.DAT", "Windows/Temp/",
+    "Windows/WinSxS/", "Windows/WindowsUpdate.log", "Windows/appcompat/", "Windows/bootstat.dat", "Windows/servicing/",
+    "~/AppData/Local/Microsoft/", "~/AppData/Local/Temp/", "~/NTUSER.DAT", "~/ntuser.dat",
+    r"[HKLM] SOFTWARE\Classes\Installer",
     "dev/", "etc/ld.so.cache", "proc/", "run/", "sys/", "tmp/", "usr/lib/sysimage/", "var/cache/", "var/lib/apt/",
     "var/lib/dpkg/", "var/lib/rpm/", "var/log/", "var/tmp/", "~/.cache/")
 KEPT = {"ALLUSERSPROFILE", "APPDATA", "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "COMPUTERNAME", "COMSPEC",
