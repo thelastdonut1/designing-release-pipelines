@@ -31,7 +31,7 @@ def check(state, body: bytes, signature: bytes, now: datetime, by_hand=False) ->
     if not by_hand:                                      # a person may overrule these three
         if manifest["number"] < state["seen"]:
             raise Refused(f"manifest {manifest['number']} is older than {state['seen']}")
-        if now < BUILT:                                  # earlier than the day this copy was made
+        if now < BUILT:                                  # before this copy was made
             raise Refused(f"this computer's clock says {now:%Y-%m-%d}")
         if now > datetime.fromisoformat(manifest["expires"]):
             raise Refused(f"expired on {manifest['expires'][:10]}")

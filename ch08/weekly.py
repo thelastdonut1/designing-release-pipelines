@@ -32,12 +32,12 @@ def vouch(body: bytes, today: datetime) -> tuple[bytes, bytes]:
     return note, WEEKLY.sign(note)
 
 
-def weekly_job(body: bytes, signature: bytes, ours: int, today: datetime) -> tuple[bytes, bytes]:
+def weekly_job(body: bytes, signature: bytes, ours: int, today: datetime) -> tuple:
     """Every Monday: fetch the public manifest, check it, and vouch for it for two weeks."""
     RELEASE_PUBLIC.verify(signature, body)
     shown = json.loads(body)["number"]
-    if shown != ours:                                    # `ours` doesn't come from the server
-        raise Refused(f"the server shows manifest {shown}, our newest is {ours}")
+    if shown != ours:                                    # not the server's word
+        raise Refused(f"the server shows {shown}, our newest is {ours}")
     return vouch(body, today)
 
 
