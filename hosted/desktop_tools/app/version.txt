@@ -1,0 +1,10 @@
+# The version record for the .exe. PyInstaller reads this file with --version-file; it is Python, evaluated.
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=(2, 4, 1, 0), prodvers=(2, 4, 1, 0), mask=0x3F, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
+  kids=[
+    StringFileInfo([StringTable("040904B0", [
+      StringStruct("FileDescription", "Larkspur, a made-up program"),
+      StringStruct("FileVersion", "2.4.1"),
+      StringStruct("ProductName", "Larkspur"),
+      StringStruct("ProductVersion", "2.4.1")])]),
+    VarFileInfo([VarStruct("Translation", [1033, 1200])])])

@@ -54,6 +54,7 @@ public static class Engine
     @METHODS@
 }
 '''
+HALF = bytes(65 + n % 16 for n in range(256))                  # turns random bytes into 16 letters
 KNOWN = {}                                                     # hash of a file's content: the version that it belongs to
 CONTENT = {}                                                   # (version, name): path of the file as it was built
 
@@ -79,7 +80,7 @@ def compiled(folder: Path, name: str, source: str, *options, numbers=None) -> Pa
 
 
 def build(version: str, *, numbers="same", data=0, size=12_000_000) -> dict:
-    """The files of one version: {name: path}. data is the number of big files, which nothing can compress."""
+    """The files of one version: {name: path}. data is the number of big files. They compress to about half their size."""
     numbers = version + ".0" if numbers == "same" else numbers
     folder = LAB / "built" / f"{version}_{numbers}"
     digits, files = version.replace(".", ""), {}
@@ -91,12 +92,12 @@ def build(version: str, *, numbers="same", data=0, size=12_000_000) -> dict:
         compiled(folder, "larkspur.exe", written(PROGRAM), "/r:System.Windows.Forms.dll", "/r:engine.dll", numbers=numbers)
         (folder / "help.txt").write_text(f"help for {version}\n")
         (folder / "settings.ini").write_text(f"theme=light ; default of {version}\n")
-        (folder / ("legacy.txt" if version == "2.4.0" else "theme.txt")).write_text(f"only in {version}\n")
+        (folder / ("legacy.txt" if version == "2.4.0" else "theme.txt")).write_text(f"theme of {version}\n")
     names = ["larkspur.exe"] + [f"data{n}.bin" for n in range(1, data + 1)] + ["engine.dll", "help.txt", "settings.ini",
                                                                                "legacy.txt" if version == "2.4.0" else "theme.txt"]
     for name in names:
         if name.startswith("data") and not (folder / name).exists():
-            (folder / name).write_bytes(random.Random(version + name).randbytes(size))
+            (folder / name).write_bytes(random.Random(version + name).randbytes(size).translate(HALF))
         files[name] = remember(version, folder / name)
     return files
 
@@ -113,8 +114,8 @@ def which(path: Path) -> str:
     """The version that a file belongs to, or how much of a version's file it is. A temporary file can belong to any of them."""
     content = path.read_bytes()
     version = KNOWN.get(hashlib.sha256(content).hexdigest())
-    if version:
-        return version
+    if version or not content:
+        return version or "empty"
     for (version, name), built in CONTENT.items():
         size = built.stat().st_size
         if name == path.name or temporary(path.name):
@@ -122,7 +123,7 @@ def which(path: Path) -> str:
                 return f"first {100 * len(content) // size} % of {version}"
             if len(content) == size and content.rstrip(b"\0") and built.read_bytes().startswith(content.rstrip(b"\0")):
                 return f"{100 * len(content.rstrip(bytes(1))) // size} % of {version}, then zeros"
-    return "empty" if not content else "?"
+    return "?"
 
 
 def temporary(name: str) -> bool:
@@ -180,6 +181,20 @@ def says(program: Path = None) -> str:
         return done.stdout.strip() or f"nothing, exit code {done.returncode}"
     except OSError as error:
         return f"Windows won't start it: error {error.winerror}"
+
+
+def powershell(command: str) -> str:
+    return subprocess.run(["powershell", "-NoProfile", "-Command", command], capture_output=True, text=True).stdout.strip()
+
+
+def version_record(program: Path) -> str:
+    """The version record inside a program, as PowerShell shows it."""
+    return powershell(f"$v = (Get-Item '{program}').VersionInfo; "
+                      "'four numbers {0}, FileVersion \"{1}\", ProductVersion \"{2}\"' -f $v.FileVersionRaw, $v.FileVersion, $v.ProductVersion")
+
+
+def product_version(program: Path) -> str:
+    return powershell(f"(Get-Item '{program}').VersionInfo.ProductVersion").strip()
 
 
 def shortcuts() -> list:

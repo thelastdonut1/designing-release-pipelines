@@ -1,0 +1,75 @@
+# Builds the same small programs twice with PyInstaller, Microsoft's C compiler and .NET, and compares the bytes.
+name: try desktop builds
+on:
+  push:
+    branches: [try/desktop-tools]
+    paths: [hosted/desktop_tools/app/**, hosted/desktop_tools/try_pyinstaller.py, hosted/desktop_tools/inside_pyinstaller.py,
+            hosted/desktop_tools/try_compilers.py, hosted/desktop_tools/where_they_differ.py, .github/workflows/try-desktop-builds.yml]
+permissions:
+  contents: read
+concurrency:
+  group: try-desktop-builds
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+defaults:
+  run:
+    working-directory: hosted/desktop_tools
+jobs:
+  pyinstaller:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: first, os: windows-2025}
+          - {name: second, os: windows-2025}
+          - {name: older, os: windows-2022}
+    name: pyinstaller, ${{ matrix.name }} machine
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+      - run: python -m pip install --no-deps --only-binary=:all: -r app/requirements.txt
+      - run: python try_pyinstaller.py build ${{ runner.temp }}/${{ matrix.name }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-${{ matrix.name }}
+          path: ${{ runner.temp }}/${{ matrix.name }}
+          retention-days: 3
+      - run: python try_pyinstaller.py version .
+        if: always() && matrix.name != 'second'
+      - run: python try_pyinstaller.py kill .
+        if: always() && matrix.name != 'second'
+      - run: python try_pyinstaller.py inside .
+        if: always() && matrix.name != 'second'
+  compare:
+    needs: pyinstaller
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/all
+      - run: python try_pyinstaller.py compare ${{ runner.temp }}/all/built-first ${{ runner.temp }}/all/built-second
+      - run: python try_pyinstaller.py compare ${{ runner.temp }}/all/built-first ${{ runner.temp }}/all/built-older
+  compilers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python try_compilers.py

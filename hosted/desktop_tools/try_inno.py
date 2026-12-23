@@ -8,12 +8,11 @@ import os, platform, re, shutil, subprocess, sys, time, winreg
 from pathlib import Path
 from answers import check, look, surprises, title
 from inno import APP_ID, COMPILER, SILENT, log_of, setup, silently
-from larkspur import (DIARY, HOME, LAB, build, clean, compile_only, files_there, machine, records, says, shortcuts, which)
+from larkspur import DIARY, HOME, LAB, build, clean, compile_only, files_there, machine, product_version, records, says, shortcuts, version_record
 from processes import Locked, Running, close, press, run
 
 LAB.mkdir(exist_ok=True)
-banner = subprocess.run([COMPILER, "/?"], capture_output=True, text=True, errors="replace")
-print(platform.platform(), "|", (banner.stdout + banner.stderr).strip().split("\n")[0])
+print(platform.platform(), "| Inno Setup", product_version(COMPILER))
 
 NEW = "2.4.1: engine.dll help.txt larkspur.exe settings.ini theme.txt"
 WHOLE = {"2.4.0": "2.4.0: engine.dll help.txt larkspur.exe legacy.txt settings.ini | record 2.4.0 | larkspur 2.4.0 with engine 2.4.0 | shortcut yes, value yes",
@@ -77,7 +76,7 @@ for text, more, directives, expected in (
         ("the same, and only a restart will help",
          "[Code]\nfunction PrepareToInstall(var NeedsRestart: Boolean): String; begin NeedsRestart := True; Result := 'restart first'; end;", {}, 8),
         ("the script makes a mistake at the start", "[Code]\nfunction InitializeSetup: Boolean; begin RaiseException('oops'); end;", {}, 1),
-        ("wrong version of Windows", "", {"OnlyBelowVersion": "6.1"}, 1)):
+        ("wrong version of Windows", "", {"OnlyBelowVersion": "6.2"}, 1)):
     fresh()
     package = setup("2.4.1", more=more, directives=directives)
     check(text, (expected, WHOLE["2.4.0"]), (install(package), machine()))
@@ -165,7 +164,10 @@ code = install(broken)
 check("an upgrade fails at its last file: a mixture", False, machine() == WHOLE["2.4.0"])
 look("  exit code", code)
 look("  afterwards", machine())
-check("the same installer without the fault repairs it", (0, WHOLE["upgraded"]), (install(p241), machine()))
+check("the old installer again, to go back: success, and still broken", (0, "larkspur 2.4.1 doesn't start: MissingMethodException", "2.4.0"),
+      (install(p240), says(), records()[0][2]))
+look("  afterwards", machine())
+check("the new installer without the fault repairs it", (0, WHOLE["upgraded"]), (install(p241), machine()))
 late = setup("2.4.1", more=FAIL, registry='Root: HKA; Subkey: "Software\\Larkspur"; ValueType: string; ValueName: "Second"; ValueData: "2"; '
              "Flags: uninsdeletevalue; AfterInstall: Fail")
 fresh()
@@ -234,6 +236,9 @@ look("  afterwards", machine())
 fresh("2.4.1")
 back = setup("2.4.0", flags="ignoreversion")
 check("the same with ignoreversion: everything goes back", (0, "larkspur 2.4.0 with engine 2.4.0", "2.4.0"), (install(back), says(), records()[0][2]))
+
+look("what Windows says about the installer itself", version_record(p241))
+look("  with VersionInfoVersion=2.4.1", version_record(setup("2.4.1", directives={"VersionInfoVersion": "2.4.1"})))
 
 # ----------------------------------------------------------------------------------------------------------------------------
 title("5. The program is running")

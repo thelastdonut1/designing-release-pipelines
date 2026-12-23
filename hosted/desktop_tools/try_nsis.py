@@ -7,7 +7,7 @@ Every line that begins with "as expected" or "SURPRISE" was compared with an ans
 import os, platform, subprocess, time, winreg
 from pathlib import Path
 from answers import check, look, surprises, title
-from larkspur import DIARY, HOME, LAB, build, clean, compile_only, files_there, machine, records, says
+from larkspur import DIARY, HOME, LAB, build, clean, compile_only, files_there, machine, records, says, version_record
 from nsis import COMPILER, setup, silently
 from processes import Locked, Running, press, run
 
@@ -66,7 +66,8 @@ with Locked(HOME / "help.txt"):
 watched = setup("2.4.1", before="  ClearErrors", after="  IfErrors 0 +2\n  SetErrorLevel 5")
 fresh()
 with Locked(HOME / "help.txt"):
-    look("ClearErrors before and IfErrors after all the files", (install(watched), machine()))
+    code = install(watched)
+look("ClearErrors before and IfErrors after all the files", (code, machine()))
 
 for text, options, expected, state in (
         (".onInit says Abort", {"more": "Function .onInit\n  Abort\nFunctionEnd"}, 2, "2.4.0"),
@@ -164,6 +165,8 @@ clean()
 install(p241)
 check("2.4.0 over 2.4.1: not refused, everything goes back", (0, "larkspur 2.4.0 with engine 2.4.0", "2.4.0"), (install(p240), says(), records()[0][2]))
 look("  afterwards", machine())
+
+look("what Windows says about the installer itself", version_record(p241))
 
 # ----------------------------------------------------------------------------------------------------------------------------
 title("5. The program is running")

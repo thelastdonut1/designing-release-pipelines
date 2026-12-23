@@ -3,7 +3,8 @@ name: try desktop installers
 on:
   push:
     branches: [try/desktop-tools]
-    paths: [hosted/desktop_tools/**, .github/workflows/try-desktop-installers.yml, "!hosted/desktop_tools/*pyinstaller*", "!hosted/desktop_tools/*compilers*"]
+    paths: [hosted/desktop_tools/**, .github/workflows/try-desktop-installers.yml, "!hosted/desktop_tools/*pyinstaller*", "!hosted/desktop_tools/*compilers*",
+            "!hosted/desktop_tools/app/**", "!hosted/desktop_tools/where_they_differ.py"]
 permissions:
   contents: read
 concurrency:
@@ -30,6 +31,10 @@ jobs:
       - run: python try_inno.py
       - run: python kill_installers.py inno 40
         if: always()
+      - run: python try_careful.py Beside
+        if: always()
+      - run: python kill_installers.py careful.Beside 40
+        if: always()
       - run: python disk_full.py inno
         if: always()
       - run: python twice.py inno
@@ -51,6 +56,10 @@ jobs:
         run: choco install nsis --yes --no-progress
       - run: python try_nsis.py
       - run: python kill_installers.py nsis 40
+        if: always()
+      - run: python try_careful.py Swap
+        if: always()
+      - run: python kill_installers.py careful.Swap 40
         if: always()
       - run: python disk_full.py nsis
         if: always()
