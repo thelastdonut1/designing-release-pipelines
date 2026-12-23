@@ -64,7 +64,7 @@ if __name__ == "__main__":
     if os.name != "nt":
         raise SystemExit(print("These are Windows packages. Nothing was tried."))
     rows = [r for r in ROWS if fits(r[1])]
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+    with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp).resolve()
         (temp / "pictures").mkdir()
         run("-c", MAKE, unpack(rows[0][1], temp / "maker") / "lib", cwd=temp / "pictures")
