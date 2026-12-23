@@ -21,6 +21,9 @@ jobs:
           - { os: ubuntu-latest, shell: bash }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     env:
       GIT_AUTHOR_NAME: reader
       GIT_AUTHOR_EMAIL: reader@example.com
@@ -36,7 +39,6 @@ jobs:
           for tag in try-release-by-person try-token-by-workflow; do git tag "$tag"; done
           git remote add origin ../remote.git && git push -q origin --all && git push -q origin --tags
       - name: The commands
-        shell: ${{ matrix.shell }}
         run: |
           git clone --branch larkspur ./remote.git larkspur
           git -C larkspur rev-parse HEAD
