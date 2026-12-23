@@ -1,0 +1,18 @@
+# Listens for tags, branches and published releases, and says who caused them.
+name: listener
+
+on:
+  push:
+    branches: ["try/token-*"]
+    tags: ["try-token-*"]
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  heard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "heard $GITHUB_EVENT_NAME for $GITHUB_REF, caused by $GITHUB_ACTOR"

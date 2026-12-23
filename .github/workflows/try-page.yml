@@ -1,0 +1,125 @@
+# Publishes test releases with a job's own token while somebody without a token watches.
+name: release page
+
+on:
+  push:
+    branches: ["try/page"]
+
+permissions: {}
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REPO: ${{ github.repository }}
+      WEB: https://github.com/${{ github.repository }}
+      API: https://api.github.com/repos/${{ github.repository }}
+    steps:
+      - name: Write the helpers
+        run: |
+          gh --version
+          cat > helpers.sh <<'HELPERS'
+          set +e
+          code() { curl -s -o /dev/null -w '%{http_code}' "$1"; }                       # curl sends no token
+          stranger() { printf 'page %s, file %s, tag %s' "$(code "$WEB/releases/tag/$1")" \
+                       "$(code "$WEB/releases/download/$1/small.txt")" "$(git ls-remote "$WEB" "refs/tags/$1" | wc -l)"; }
+          inside() { T="$1" gh api "repos/$REPO/releases?per_page=10" --jq '.[] | select(.tag_name == env.T)
+                     | "release \(.id) draft=\(.draft) [" + ([.assets[] | "\(.name) \(.state)"] | join(", ")) + "]"'; }
+          asset() { T="$1" gh api "repos/$REPO/releases/tags/$1" --jq '"release: published \(.published_at), updated \(.updated_at), immutable \(.immutable)",
+                    (.assets[] | select(.name == "small.txt") | "file: id \(.id), \(.digest), created \(.created_at), updated \(.updated_at), by \(.uploader.login)")'; }
+          latest() { echo "latest is $(gh api "repos/$REPO/releases/latest" --jq .tag_name)"; }
+          now() { date -u +%T.%2N; }
+          HELPERS
+          mkdir files; echo "first" > files/small.txt; truncate -s 900M files/big.bin
+
+      - name: 1. Publish while a stranger watches
+        run: |
+          . ./helpers.sh
+          TAG=v0.0.1-try.1
+          watch() { while [ ! -e stop ]; do echo "$(now)  stranger: $(stranger $TAG) | inside: $(inside $TAG)"; sleep 0.3; done; }
+          watch >> watch.txt &
+          sleep 3
+          echo "$(now)  gh release create starts" >> watch.txt
+          GH_DEBUG=api gh release create $TAG files/small.txt files/big.bin --title "Test" --notes "A test." 2> debug.txt
+          ended=$?
+          echo "$(now)  gh release create ends, exit code $ended" >> watch.txt
+          sleep 4; touch stop; wait
+          cat watch.txt
+          echo "--- what gh sent"
+          grep -E '^(> (GET|HEAD|POST|PATCH|DELETE) |< HTTP|\* Request (at|took))|"draft":' debug.txt
+          latest
+
+      - name: 2. A draft
+        run: |
+          . ./helpers.sh
+          TAG=v0.0.1-try.2
+          gh release create $TAG files/small.txt --draft --title "Test draft" --notes "A test."
+          gh release create $TAG files/small.txt --draft --title "Test draft again" --notes "A test."
+          inside $TAG
+          T=$TAG gh api "repos/$REPO/releases?per_page=10" --jq '.[] | select(.tag_name == env.T) | [.id, .html_url, .assets[0].id, .assets[0].browser_download_url, .assets[0].digest] | join(" ")' | tee drafts.txt
+          sha256sum files/small.txt
+          read -r id page asset file digest < drafts.txt
+          echo "without a token:"
+          for url in "$page" "$file" "$WEB/releases/tag/$TAG" "$WEB/releases/download/$TAG/small.txt" \
+                     "$API/releases/$id" "$API/releases/assets/$asset" "$API/releases/tags/$TAG" "$API/releases/tags/v0.0.1-try.1"; do
+            echo "$(code "$url")  $url"
+          done
+          echo "tags of that name: $(git ls-remote "$WEB" "refs/tags/$TAG" | wc -l)"
+          echo "the public list: $(curl -s "$API/releases" | jq -c 'if type == "array" then map(.tag_name) else .message end')"
+          echo "the public page mentions it $(curl -s "$WEB/releases" | grep -c "$TAG") times, and the published one $(curl -s "$WEB/releases" | grep -c "v0.0.1-try.1") times"
+
+      - name: 3. Publish the draft in a second command, twice
+        run: |
+          . ./helpers.sh
+          TAG=v0.0.1-try.2
+          gh release edit $TAG --draft=false --latest=false; echo "exit code $?"
+          inside $TAG; stranger $TAG; echo; latest
+          gh release edit $TAG --draft=false --latest=false; echo "exit code $?"
+          inside $TAG; latest
+
+      - name: 4. Replace a file of a published release
+        run: |
+          . ./helpers.sh
+          TAG=v0.0.1-try.1
+          asset $TAG; echo "a stranger gets: $(curl -sL "$WEB/releases/download/$TAG/small.txt")"
+          echo "second" > files/small.txt; sha256sum files/small.txt
+          gh release upload $TAG files/small.txt; echo "exit code $?"
+          gh release upload $TAG files/small.txt --clobber; echo "exit code $? with --clobber"
+          asset $TAG; echo "a stranger gets: $(curl -sL "$WEB/releases/download/$TAG/small.txt")"
+
+      - name: 5. The same tag again
+        run: |
+          . ./helpers.sh
+          gh release create v0.0.1-try.1 files/small.txt --title "Test" --notes "A test."; echo "exit code $?"
+
+      - name: 6. Interrupted during the upload, then run again
+        run: |
+          . ./helpers.sh
+          TAG=v0.0.1-try.3
+          timeout -s INT 3 gh release create $TAG files/small.txt files/big.bin --title "Test" --notes "A test."; echo "exit code $?"
+          sleep 2; inside $TAG; stranger $TAG; echo
+          gh release create $TAG files/small.txt --title "Test" --notes "A test."; echo "exit code $?"
+          inside $TAG; stranger $TAG; echo; latest
+
+      - name: 7. Delete the release
+        run: |
+          . ./helpers.sh
+          TAG=v0.0.1-try.3
+          gh release delete $TAG --yes; echo "exit code $?"
+          inside $TAG; stranger $TAG; echo; latest
+
+      - name: 8. Clean up
+        if: always()
+        run: |
+          . ./helpers.sh
+          for id in $(gh api "repos/$REPO/releases?per_page=30" --jq '.[] | select(.tag_name | startswith("v0.0.1-try.")) | .id'); do
+            gh api -X DELETE "repos/$REPO/releases/$id" && echo "deleted release $id"
+          done
+          for ref in $(gh api "repos/$REPO/git/matching-refs/tags/v0.0.1-try." --jq '.[].ref'); do
+            gh api -X DELETE "repos/$REPO/git/$ref" && echo "deleted $ref"
+          done

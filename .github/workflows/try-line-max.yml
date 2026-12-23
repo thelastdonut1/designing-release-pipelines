@@ -1,0 +1,22 @@
+# Three branches pushed one after another ask for three runs in one concurrency group.
+name: line, max
+
+on:
+  push:
+    branches: ["try/line-*"]
+
+permissions: {}
+
+concurrency:
+  group: try-line-max
+  queue: max
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "$GITHUB_REF_NAME begins $(date -u +%T)"
+          sleep 75
+          echo "$GITHUB_REF_NAME ends $(date -u +%T)"

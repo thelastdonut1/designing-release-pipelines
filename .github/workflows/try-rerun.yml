@@ -1,0 +1,64 @@
+# A run that fails until its third attempt, to see what a re-run keeps.
+name: re-run
+
+on:
+  push:
+    branches: ["try/rerun"]
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      made: ${{ steps.make.outputs.made }}
+    steps:
+      - id: make
+        run: |
+          made="attempt $GITHUB_RUN_ATTEMPT, $(date -u +%T)"
+          echo "program built in $made" | tee program.txt
+          echo "made=$made" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program
+          path: program.txt
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Say what this attempt sees
+        env:
+          MADE: ${{ needs.build.outputs.made }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          echo "This is the FIRST version of the workflow file."
+          echo "attempt=$GITHUB_RUN_ATTEMPT run_id=$GITHUB_RUN_ID run_number=$GITHUB_RUN_NUMBER"
+          echo "ref=$GITHUB_REF sha=$GITHUB_SHA workflow_sha=$WORKFLOW_SHA"
+          echo "the branch on the server now: $(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF" | cut -f1)"
+          echo "output handed over by build: $MADE"
+          echo "report of attempt $GITHUB_RUN_ATTEMPT" > report.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: report.txt
+      - name: The same name again in the same attempt
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: report.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: program
+          path: got
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: report
+          path: got
+      - name: Show what the names returned
+        run: cat got/program.txt got/report.txt
+      - name: The step that fails until the third attempt
+        run: '[ "$GITHUB_RUN_ATTEMPT" -gt 2 ]'

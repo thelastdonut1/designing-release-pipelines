@@ -1,37 +1,64 @@
-# Runs the programs of every chapter on three systems, so that the output printed in the book isn't a story about one machine.
-name: labs
+# A copy of labs.yml that was never merged. The file on main is a different one, and doesn't listen to these names.
+name: labs, the unmerged copy
 
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: ["try/copy"]
+    tags: ["try-copy-*"]
   workflow_dispatch:
+    inputs:
+      note:
+        description: Any text
+        required: false
 
-permissions:
-  contents: read
-
-concurrency:
-  group: labs-${{ github.ref }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  run:
-    name: ${{ matrix.os }}, Python ${{ matrix.python }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.11", "3.13"]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  which-copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Say which copy of the file this is
+        env:
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          NOTE: ${{ inputs.note }}
+        run: |
+          echo "This text stands only in the unmerged copy of labs.yml."
+          echo "event=$GITHUB_EVENT_NAME ref=$GITHUB_REF sha=$GITHUB_SHA"
+          echo "actor=$GITHUB_ACTOR workflow_ref=$WORKFLOW_REF workflow_sha=$WORKFLOW_SHA note=$NOTE"
+
+  no-such-environment:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: try-nobody-set-this-up
+    steps:
+      - run: echo "This job names an environment that nobody has set up, and it runs."
+
+  own-token:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - run: python -m pip install -r requirements.txt
-      - name: Run every chapter
-        shell: bash
-        run: python run_chapter.py ch*/
+      - name: Push a tag and a branch with the job's own token
+        run: |
+          set +e
+          git tag try-token-by-workflow
+          git tag try-release-by-person
+          git branch try/token-by-workflow
+          for ref in refs/tags/try-token-by-workflow refs/heads/try/token-by-workflow refs/tags/try-release-by-person; do
+            git push origin "$ref"; echo "exit code $? for $ref"
+          done
+      - name: Publish a release with the job's own token
+        if: always()
+        run: gh release create try-token-by-workflow --verify-tag --prerelease --title "Test" --notes "Made by a workflow, as a test."
+      - name: Start a workflow with the job's own token
+        if: always()
+        run: gh workflow run labs.yml --ref try-token-by-workflow -f note="started by a workflow"

@@ -1,0 +1,163 @@
+# Small questions about caches, artifacts and time limits.
+name: small questions
+
+on:
+  push:
+    branches: ["try/small"]
+
+permissions: {}
+
+jobs:
+  # May read the source and nothing else. Can it save a cache?
+  cache-default:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - run: echo "saved by the job with contents read" > kept.txt
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kept.txt
+          key: try-${{ github.run_id }}-default
+
+  # cache-mode: none, with a cache action that knows the setting and with an older one that doesn't.
+  cache-none:
+    needs: cache-default
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    cache-mode: none
+    steps:
+      - name: Restore
+        id: new
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kept.txt
+          key: try-${{ github.run_id }}-default
+      - name: Restore with an older action
+        id: old
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: kept.txt
+          key: try-${{ github.run_id }}-default
+      - env:
+          HITS: new action '${{ steps.new.outputs.cache-hit }}', older action '${{ steps.old.outputs.cache-hit }}'
+        run: |
+          echo "cache-hit: $HITS"
+          cat kept.txt || true
+          echo "saved by the job with cache-mode none" > kept.txt
+      - name: Save
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kept.txt
+          key: try-${{ github.run_id }}-none
+      - name: Save with an older action
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: kept.txt
+          key: try-${{ github.run_id }}-none
+
+  # The control: no permission at all, no cache-mode.
+  cache-after:
+    needs: cache-none
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: default
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kept.txt
+          key: try-${{ github.run_id }}-default
+      - run: cat kept.txt && rm kept.txt
+      - id: none
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kept.txt
+          key: try-${{ github.run_id }}-none
+      - env:
+          HITS: from the first job '${{ steps.default.outputs.cache-hit }}', from cache-mode none '${{ steps.none.outputs.cache-hit }}'
+        run: |
+          echo "cache-hit: $HITS"
+          echo "saved by a job without any permission" > kept.txt
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kept.txt
+          key: try-${{ github.run_id }}-nothing
+
+  artifacts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: No files, default setting
+        id: default
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nothing
+          path: dist/*.zip
+      - name: No files, set to error
+        id: strict
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nothing-strict
+          path: dist/*.zip
+          if-no-files-found: error
+      - env:
+          SAID: default ${{ steps.default.outcome }}, error ${{ steps.strict.outcome }}
+        run: |
+          echo "outcome: $SAID"
+          mkdir dist && echo "made up" > dist/a.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kept-by-default
+          path: dist/*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kept-one-day
+          path: dist/*.zip
+          retention-days: 1
+
+  job-too-long:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Longer than the job may take
+        run: sleep 300
+      - if: failure()
+        run: echo "failure() ran"
+      - if: cancelled()
+        run: echo "cancelled() ran"
+      - if: always()
+        run: echo "always() ran, job status ${{ job.status }}"
+
+  step-too-long:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Longer than the step may take
+        timeout-minutes: 1
+        run: sleep 300
+      - if: failure()
+        run: echo "failure() ran"
+      - if: cancelled()
+        run: echo "cancelled() ran"
+      - if: always()
+        run: echo "always() ran, job status ${{ job.status }}"
+
+  afterwards:
+    needs: [job-too-long, step-too-long]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          SAID: job over its limit ${{ needs.job-too-long.result }}, step over its limit ${{ needs.step-too-long.result }}
+        run: echo "$SAID"
+
+  only-after-a-failure:
+    needs: [job-too-long]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "a job with if failure() ran after a job that was over its limit"

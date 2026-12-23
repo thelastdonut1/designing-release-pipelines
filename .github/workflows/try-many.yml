@@ -1,0 +1,17 @@
+# One run per tag or branch, if GitHub tells the workflow about it.
+name: many names
+
+on:
+  push:
+    branches: ["try/star-*"]
+    tags: ["try-many-*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "started by $GITHUB_EVENT_NAME for $GITHUB_REF"

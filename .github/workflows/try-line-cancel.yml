@@ -1,0 +1,84 @@
+# A new run cancels the one before it. What does a program hear when that happens?
+name: line, cancel
+
+on:
+  push:
+    branches: ["try/line-*"]
+
+permissions: {}
+
+concurrency:
+  group: try-line-cancel
+  cancel-in-progress: true
+
+jobs:
+  # The program is the step's own process.
+  direct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: The program is the step
+        shell: python {0}
+        run: |
+          import os, signal, sys, time
+          log = open(sys.argv[1] if len(sys.argv) > 1 else "heard.txt", "a", buffering=1)
+          first = None
+          def say(text):
+              after = "" if first is None else f"{time.time() - first:5.1f} s  "
+              print(after + text, file=log); print(after + text, flush=True)
+          def heard(number, frame):
+              global first
+              first = first or time.time()
+              say(signal.Signals(number).name)
+          signal.signal(signal.SIGINT, heard)
+          signal.signal(signal.SIGTERM, heard)
+          say(f"waiting, process {os.getpid()}")
+          begun = time.time()
+          while time.time() - begun < 100:      # nobody interrupts the last run, so it ends by itself
+              time.sleep(0.5)
+              if first:
+                  say("still here")
+      - name: What the program heard
+        if: always()
+        run: |
+          sleep 5
+          cat heard.txt
+          kill -0 "$(sed -n 's/^waiting, process //p' heard.txt)" && echo "the program is still running" || echo "the program is gone"
+
+  # The usual case: the step is a bash script, and bash starts the program.
+  under-bash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Write the program
+        run: |
+          cat > hears.py <<'PROGRAM'
+          import os, signal, sys, time
+          log = open(sys.argv[1] if len(sys.argv) > 1 else "heard.txt", "a", buffering=1)
+          first = None
+          def say(text):
+              after = "" if first is None else f"{time.time() - first:5.1f} s  "
+              print(after + text, file=log); print(after + text, flush=True)
+          def heard(number, frame):
+              global first
+              first = first or time.time()
+              say(signal.Signals(number).name)
+          signal.signal(signal.SIGINT, heard)
+          signal.signal(signal.SIGTERM, heard)
+          say(f"waiting, process {os.getpid()}")
+          begun = time.time()
+          while time.time() - begun < 100:      # nobody interrupts the last run, so it ends by itself
+              time.sleep(0.5)
+              if first:
+                  say("still here")
+          PROGRAM
+      - name: Bash starts the program
+        run: |
+          python hears.py heard.txt
+          echo "bash goes on to the next line"
+      - name: What the program heard
+        if: always()
+        run: |
+          sleep 5
+          cat heard.txt
+          kill -0 "$(sed -n 's/^waiting, process //p' heard.txt)" && echo "the program is still running" || echo "the program is gone"

@@ -1,0 +1,30 @@
+# Deletes the test releases and test tags that the other workflows made, and lists what is left.
+name: clean up
+
+on:
+  push:
+    branches: ["try/cleanup"]
+
+permissions: {}
+
+jobs:
+  clean-up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          set +e
+          for id in $(gh api "repos/$REPO/releases?per_page=50" --jq '.[] | select(.tag_name | test("^(try-|v0[.]0[.]1-try[.])")) | .id'); do
+            gh api -X DELETE "repos/$REPO/releases/$id" && echo "deleted release $id"
+          done
+          for ref in $(gh api "repos/$REPO/git/matching-refs/tags/" --jq '.[].ref | select(test("^refs/tags/(try-|v0[.]0[.]1-try[.])"))') \
+                     $(gh api "repos/$REPO/git/matching-refs/heads/try/token-by-workflow" --jq '.[].ref'); do
+            gh api -X DELETE "repos/$REPO/git/$ref" && echo "deleted $ref"
+          done
+          echo "releases left: $(gh api "repos/$REPO/releases" --jq length)"
+          echo "tags left: $(gh api "repos/$REPO/git/matching-refs/tags/" --jq length)"
