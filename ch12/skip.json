@@ -1,0 +1,14 @@
+{
+  "inject.py": {
+    "needs": [
+      "bash"
+    ]
+  },
+  "lint.py": {
+    "needs": [
+      "zizmor"
+    ]
+  },
+  "tarball_vs_tag.py": "needs a repository and a release archive, see its first lines",
+  "settings.py": "needs GitHub's command, signed in, and a repository, see its first lines"
+}
