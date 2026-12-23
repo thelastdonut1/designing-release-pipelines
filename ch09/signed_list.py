@@ -8,7 +8,19 @@ Run the check in a folder that nobody else can write to.
 import hashlib, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-MINISIGN = str(Path(shutil.which(sys.argv[1] if len(sys.argv) > 1 else "minisign") or sys.argv[1]).resolve())
+
+def full_path(name: str) -> str:
+    """Asked for a bare name, Windows starts a program that lies in the current folder first, and that may be a download."""
+    found = shutil.which(name)
+    if not found:
+        sys.exit(f"there is no {name} here")
+    path = Path(found).resolve()
+    if name == Path(name).name and path.parent == Path.cwd():
+        sys.exit(f"refused: {path} lies in the current folder. If you trust it, give its path")
+    return str(path)
+
+
+MINISIGN = full_path(sys.argv[1] if len(sys.argv) > 1 else "minisign")
 
 
 def minisign(*arguments, folder: Path) -> subprocess.CompletedProcess:

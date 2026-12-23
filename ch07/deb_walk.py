@@ -65,7 +65,7 @@ if __name__ == "__main__":
     show("install 2.4.0", dpkg("-i", old))
     show("upgrade to 2.4.1", dpkg("-i", new))
 
-    fails = "[ -e '%s/license' ] || { echo 'no licence file' >&2; exit 1; }" % WORK
+    fails = "[ -e '%s/license' ] || { echo 'no license file' >&2; exit 1; }" % WORK
     broken = build("2.4.2", "theme=auto\n", {"postinst": fails})
     show("upgrade to 2.4.2, whose postinst fails", dpkg("-i", broken))
     (WORK / "license").touch()

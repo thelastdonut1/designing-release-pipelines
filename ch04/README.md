@@ -40,15 +40,18 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 **Setting one up**
 
-- `capture_put.py`: shows the upload that Amazon's library builds, without sending it. Needs `botocore`.
+- `capture_put.py`: shows the request behind one upload command and the link behind one signing command, without sending anything. Needs `awscli`.
 - `upload_headers.py`: what Amazon's own tools put into an upload. Needs `botocore` and `awscli`.
-- `setup/`: the six commands and three settings files for two buckets on S3.
-- `try_setup.py`: runs them against a simulated S3 and then tries to break the rules. Needs `awscli` and `moto`.
+- `setup/`: the commands and the rules for buckets, roles and keys on S3: `setup.sh`, `publish.sh`, `break.sh`, the JSON files, and `release.yml`, a whole workflow to start from.
+- `try_setup.py`: runs the commands against a simulated Amazon and reads the settings back. Needs `awscli` and `moto`.
+- `try_recipe.py`: the whole recipe on a server that acts on the rules, from the empty account to the link that has run out. Needs `awscli`, `cryptography`, bash and the Versity S3 gateway from https://github.com/versity/versitygw.
+- `gateway.py`, `relay.py`: start that server, and stand between it and a client. try_recipe.py uses them.
+- `rules.mjs`: asks a simulator of Amazon's rule language about each rule. Needs Node and `npm install @cloud-copilot/iam-simulate@0.1.173`.
 
 **When the name is the hash**
 
 - `layers.py`: a file deleted in a later image layer is hidden, not removed.
-- `run_registry.py`: runs the four `registry_` programs against a container registry. Give it the `registry` program from https://github.com/distribution/distribution.
+- `run_registry.py`, `registry.yml`, `registry-s3.yml`: run the four `registry_` programs against a container registry. Give it the `registry` program from https://github.com/distribution/distribution.
 - `registry_push.py`: pushes and pulls a file with nothing but HTTP.
 - `registry_more.py`: moves a tag, attaches a parts list, tries to delete.
 - `registry_resolve.py`: looks a tag up once, because somebody moves it between two jobs.
@@ -57,3 +60,4 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 **Set-up, and files that other programs use**
 
 - `wire.py`: starts a bucket on a free port and talks to it. The `try_` programs use it.
+- `check_printed.py`: compares the chapter's printed code with these files, if you have the chapter as a Markdown file.

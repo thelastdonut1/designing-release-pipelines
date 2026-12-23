@@ -48,7 +48,7 @@ def sync_folder(folder):
 class Record:
     """An append-only file, one JSON object per line. It says where to carry on, and later, what happened.
 
-    One thing is missing that a real one needs: the hash of the file it is about (kill_test.py --swap shows why)."""
+    Every line that says "done" names the built file by its hash, so the record is about particular bytes."""
 
     def __init__(self, path):
         self.path = path
@@ -58,14 +58,18 @@ class Record:
             moment()
             os.truncate(path, len(whole))             # cut it off: a rewrite that dies would lose every line
             moment()
-        self.state = {}
+        self.state, self.sha256 = {}, None
         for line in whole.splitlines():
             entry = json.loads(line)
             self.state[entry["step"]] = entry["state"]
+            self.sha256 = entry.get("sha256", self.sha256)
 
-    def write(self, step, state):
+    def write(self, step, state, sha256=None):
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        line = json.dumps({"at": now, "step": step, "state": state}) + "\n"
+        entry = {"at": now, "step": step, "state": state}
+        if sha256:
+            entry["sha256"] = sha256
+        line = json.dumps(entry) + "\n"
         with open(self.path, "a") as f:
             f.write(line[:len(line) // 2]); f.flush()
             moment()                                  # a machine can die halfway through a line
@@ -90,6 +94,10 @@ class Steps:
 
     def happened(self, name):
         return getattr(self, name + "_happened")()
+
+    def sha256(self):
+        """The hash of the built file, or None if there isn't one."""
+        return sha256(self.file) if self.file.exists() else None
 
     def _put_once(self, shelf):
         target = self.world / shelf / self.file.name
@@ -128,6 +136,8 @@ STEPS = ["build", "upload", "page", "latest", "announce"]
 
 
 def release(steps, record):
+    if record.state.get("build") == "done" and record.sha256 != steps.sha256():
+        raise Refused("the built file isn't the one in the record")
     for name in STEPS:
         state = record.state.get(name)
         if state == "done":
@@ -139,7 +149,7 @@ def release(steps, record):
             record.write(name, "started")
             steps.do(name)
             print(name, "done")
-        record.write(name, "done")
+        record.write(name, "done", steps.sha256())
 
 
 def release_with_one_note(steps, record, when):

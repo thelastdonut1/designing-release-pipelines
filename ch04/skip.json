@@ -6,5 +6,7 @@
   "registry_push.py": "run_registry.py runs it",
   "registry_resolve.py": "run_registry.py runs it",
   "run_registry.py": "needs a registry program, see the README",
-  "tiny_bucket.py": "a server that runs until it is stopped, try_history.py uses it"
+  "tiny_bucket.py": "a server that runs until it is stopped, try_history.py uses it",
+  "try_recipe.py": {"Windows": "needs Linux or macOS", "needs": ["versitygw"]},
+  "check_printed.py": "needs the chapter's text as a Markdown file"
 }

@@ -1,12 +1,12 @@
 """Attacks on the finished updater that checklist.py doesn't try. Takes about 45 seconds.
 
-The first version of the updater fell for four of them. Its old rules are kept here, next to the new ones.
+The first version of the updater fell for most of them. Its old rules are kept here, next to the new ones.
 Needs the `cryptography` package for Ed25519 signatures.
 """
-import itertools, json, socketserver, subprocess, sys, threading, time, urllib.error
+import http.client, itertools, json, socketserver, subprocess, sys, threading, time, urllib.error
 from datetime import datetime
 
-import polite, private
+import checklist, notice, polite, private
 from checklist import DAY, OURS, TODAY, Refused, check, publish
 
 
@@ -40,7 +40,9 @@ body = json.dumps(fields).encode()
 print("a genuine manifest from before there was a security number")
 print(f"  {'now':16}{offer(check, {'seen': 43, 'floor': 4}, {'latest.json': [body], 'latest.sig': [OURS.sign(body)]}, TODAY)}")
 print("today's manifest a year later, and the computer's clock says 2020")
-print(f"  {'now':16}{offer(check, {'seen': 43, 'floor': 4}, newer, datetime(2020, 1, 1))}")
+built = checklist.BUILT
+for name, checklist.BUILT in (("first version", datetime.min), ("now", built)):         # it didn't look at the day it was made
+    print(f"  {name:16}{offer(check, {'seen': 43, 'floor': 4}, newer, datetime(2020, 1, 1))}")
 
 
 # ---- a server that plays for time or talks nonsense -------------------------------------
@@ -60,6 +62,26 @@ class Trouble(socketserver.BaseRequestHandler):
 
 class Server(socketserver.ThreadingTCPServer):
     daemon_threads = allow_reuse_address = True
+
+
+class Nonsense(socketserver.BaseRequestHandler):
+    """A genuine manifest, and then something else in the place of its signature."""
+    instead = b""
+
+    def handle(self) -> None:
+        wants_manifest, body = b"latest.json" in self.request.recv(4096), installed["latest.json"][0]
+        genuine = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body)
+        self.request.sendall(genuine if wants_manifest else self.instead)
+
+
+def first_look(url: str) -> str:
+    """What the first version of the check would have shown to the user, or let through to the program."""
+    try:
+        polite.fetch(url, limit=64)
+    except OSError as error:
+        return f"says: {getattr(error, 'code', '')} {getattr(error, 'reason', error)}"
+    except http.client.HTTPException as error:               # it had forgotten that this one is no OSError
+        return f"the program that asked dies of a {type(error).__name__}"
 
 
 def first_wait(retry_after: str) -> int:
@@ -82,6 +104,16 @@ elif __name__ == "__main__":
         except ValueError as error:
             print(f"  {'first version':16}the updater dies of a ValueError: {str(error)[:52]}...")
         print(f"  {'now':16}next look in {polite.look(site + path, failures=0)[3] / 3600:.1f} hours")
+
+    print("the check that only tells the user, after forty days of another answer than the signature")
+    other = Server(("127.0.0.1", 0), Nonsense)
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    notice.SITE = f"http://127.0.0.1:{other.server_address[1]}"
+    for Nonsense.instead in (b"SSH-2.0-OpenSSH_9.6\r\n", b"HTTP/1.1 503 Get your update from evil.example\r\nContent-Length: 0\r\n\r\n"):
+        state = {"seen": 43, "floor": 4, "failures": 0, "heard": TODAY.isoformat()}
+        print(f"  {'first version':16}{first_look(notice.SITE + '/latest.sig')}")
+        print(f"  {'now':16}says: {notice.news(state, TODAY + 40 * DAY)}")
+    other.shutdown()
 
     print("the headers come one byte a second")
     slow = threading.Thread(target=polite.look, args=(site + "/headers", 0), daemon=True)

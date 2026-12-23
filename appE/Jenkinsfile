@@ -1,0 +1,42 @@
+pipeline {
+  agent none
+  parameters { string(name: 'VERSION', description: 'Such as 2.4.1') }
+  options {
+    skipDefaultCheckout()
+    disableConcurrentBuilds()             // one at a time
+    preserveStashes()                     // so that the last stage can run again
+    timeout(time: 2, unit: 'DAYS')        // the wait for a person included
+  }
+  stages {
+    stage('Build') {
+      agent { label 'one-shot' }          // a machine for this build only
+      steps {
+        checkout scmGit(branches: [[name: "refs/tags/v${params.VERSION}"]],
+          userRemoteConfigs: [[url: 'https://git.example/larkspur.git']])
+        sh 'test "$(head -n 1 version.txt)" = "$VERSION" && python build.py'
+        stash name: 'dist', includes: 'dist/**'
+      }
+    }
+    stage('Publish') {
+      input { message 'Publish this version?'; submitter 'release-approvers' }
+      agent { label 'one-shot' }          // it gets the files, and no source
+      environment {
+        AWS_DEFAULT_REGION = 'us-east-2'
+        AWS_ROLE_ARN = 'arn:aws:iam::123456789012:role/larkspur-publish'
+        AWS_WEB_IDENTITY_TOKEN_FILE = credentials('aws-identity')
+      }
+      steps {
+        unstash 'dist'                    // each name once, then a look at what is stored
+        sh '''
+          test -n "$(ls dist)"            # no files, no release
+          test -z "$(find . -type l)"     # a link could point at a secret of this job
+          for file in dist/*; do
+            aws s3api put-object --bucket larkspur-releases --if-none-match "*" \
+              --key "releases/$VERSION/${file##*/}" --body "$file" || true
+          done
+          aws s3 cp "s3://larkspur-releases/releases/$VERSION/" stored/ --recursive
+          diff -r dist stored'''
+      }
+    }
+  }
+}

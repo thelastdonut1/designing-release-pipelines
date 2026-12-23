@@ -44,10 +44,11 @@ evening = morning + [
       for version in ("2.4.0", "2.4.1")),
     say("2026-12-22T16:30:00Z", "affected", ["1.8.0", "2.0.0", "2.2.0"],
         action_statement=UPDATE),
-    say("2026-12-22T16:30:00Z", "not_affected", ["2.2.1"],
+    say("2026-12-22T16:30:00Z", "not_affected", ["2.2.1", "2.4.0", "2.4.1"],
         justification="vulnerable_code_not_in_execute_path",
         impact_statement="Opened with formats=['PNG'] only. WebP files, and TIFF files "
-                         "that hold WebP data, are refused. Test: two_doors.py."),
+                         "that hold WebP data, are refused. Tried on Windows with "
+                         "these packages. Test: two_doors.py."),
     say("2026-12-22T16:30:00Z", "fixed", ["2.4.2"]),
 ]
 (HERE / "vex").mkdir(exist_ok=True)

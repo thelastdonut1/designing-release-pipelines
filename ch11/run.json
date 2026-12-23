@@ -1,7 +1,7 @@
 {
+  "make_old_release.py": 0,
   "make_releases.py": 0,
   "make_vex.py": 0,
-  "make_archive.py": 0,
   "who_has.py pillow": 0,
   "who_has.py libwebp": 0,
   "who_is_affected.py advisories/GHSA-j7hp-h8jx-5ppr.json": 0,
@@ -14,5 +14,6 @@
   "first_hour.py advisories/history/2023-09-12_b736e22d.json webp pkg:pypi/pillow@9.5.0": 0,
   "first_hour.py advisories/GHSA-j7hp-h8jx-5ppr.json webp pkg:pypi/pillow@9.5.0": 0,
   "crash/symbols.py": 0,
-  "two_doors.py /lib/x86_64-linux-gnu/libtiff.so.6": 0
+  "two_doors.py": 0,
+  "two_doors_linux.py /lib/x86_64-linux-gnu/libtiff.so.6": 0
 }

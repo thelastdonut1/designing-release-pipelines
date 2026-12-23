@@ -1,0 +1,13 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Deny",
+    "Principal": "*",
+    "Action": "s3:PutObject",
+    "Resource": "arn:aws:s3:::larkspur-evidence/*",
+    "Condition": {
+      "Null": {"s3:if-none-match": "true"},
+      "Bool": {"s3:ObjectCreationOperation": "true"}
+    }
+  }]
+}

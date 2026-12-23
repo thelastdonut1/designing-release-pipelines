@@ -23,7 +23,7 @@ ABOUT_EACH_PART = {
     "name": lambda p: p.get("name"),
     "version": lambda p: p.get("version"),
     "identifier": lambda p: p.get("purl") or p.get("cpe"),
-    "licence": lambda p: p.get("licenses"),
+    "license": lambda p: p.get("licenses"),
     "hash and algorithm": lambda p: p.get("hashes"),
     "producer": lambda p: any(p.get(k) for k in ("supplier", "manufacturer", "authors", "author", "publisher")),
 }

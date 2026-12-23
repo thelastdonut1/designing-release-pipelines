@@ -1,8 +1,8 @@
 """A stand-in for the part of GitHub's API that publishes releases. Standard library only.
 
 It follows the documented rules that matter here: drafts don't show up when you look a release up by
-tag, publishing creates the tag, deleting a release leaves the tag, and a second file with the same
-name is refused. It can also misbehave on request:
+tag, publishing creates the tag if there is none, deleting a release leaves the tag, lists come in pages,
+and a second file with the same name is refused. It can also misbehave on request:
 
   "request lost"  the connection drops before anything happens
   "reply lost"    the work is done, then the connection drops
@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 REPO = "/repos/larkspur/larkspur"
+NEWEST = "0" * 39 + "1"                     # the newest commit of the default branch
 
 
 class GitHub:
@@ -26,7 +27,8 @@ class GitHub:
         self.trouble = trouble or (lambda nth_write, request: None)
         self.listing_lag = listing_lag      # seconds until a new draft shows up in listings
         self.slow = slow                    # (text in the request, seconds to wait before doing it)
-        self.releases, self.tags = {}, set()
+        self.releases, self.tags, self.latest = {}, {}, None
+        self.stored = {}                    # the bytes of every file, by its ID
         self.log, self.writes, self.last_id = [], 0, 100
         self.published_with = []            # number of files at the moment a release went public
         self.lock, self.base = threading.Lock(), ""
@@ -37,8 +39,8 @@ class GitHub:
 
     def view(self, r):
         url = f"{self.base}{REPO}/releases/{r['id']}"
-        return {**{k: r[k] for k in ("id", "tag_name", "name", "body", "draft", "assets")},
-                "prerelease": False, "target_commitish": "main", "url": url,
+        return {**{k: r[k] for k in ("id", "tag_name", "name", "body", "draft", "prerelease", "assets")},
+                "target_commitish": "main", "url": url,
                 "html_url": f"https://github.example/larkspur/releases/tag/{r['tag_name']}",
                 "upload_url": url + "/assets{?name,label}"}
 
@@ -57,14 +59,22 @@ class GitHub:
             nodes = [{"databaseId": r["id"], "tagName": r["tag_name"]} for r in self.listed()]
             page = {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}
             return 200, {"data": {"repository": {"releases": page}}}
+        if path.startswith(REPO + "/commits/tags/"):
+            tag = path.removeprefix(REPO + "/commits/tags/")
+            return (200, {"sha": self.tags[tag]}) if tag in self.tags else (
+                422, {"message": f"No commit found for SHA: tags/{tag}"})
         path = path.removeprefix(REPO + "/releases")
         if path.startswith("/tags/"):
             public = [r for r in self.releases.values()
                       if r["tag_name"] == path[6:] and not r["draft"]]
             return (200, self.view(public[0])) if public else (404, {"message": "Not Found"})
+        if path == "/latest":
+            r = self.releases.get(self.latest)
+            return (200, self.view(r)) if r else (404, {"message": "Not Found"})
         if path == "":
+            size, page = (int(query.get(k, [d])[0]) for k, d in (("per_page", "30"), ("page", "1")))
             return self.create(json.loads(body)) if method == "POST" else (
-                200, [self.view(r) for r in self.listed()])
+                200, [self.view(r) for r in self.listed()[size * (page - 1):size * page]])
         if m := re.fullmatch(r"/assets/(\d+)", path):
             for r in self.releases.values():
                 r["assets"] = [a for a in r["assets"] if a["id"] != int(m[1])]
@@ -89,23 +99,30 @@ class GitHub:
 
     def create(self, data):
         r = {"id": self.new_id(), "tag_name": data["tag_name"], "name": data.get("name"),
-             "body": data.get("body") or "", "draft": True, "assets": [], "born": time.monotonic()}
+             "body": data.get("body") or "", "draft": True, "prerelease": bool(data.get("prerelease")),
+             "assets": [], "born": time.monotonic()}
         self.releases[r["id"]] = r
         if not data.get("draft"):
-            self.update(r, {"draft": False})
+            self.update(r, {"draft": False, "make_latest": data.get("make_latest", "true")})
         return 201, self.view(r)
 
     def attach(self, r, name, body):
         asset = {"id": self.new_id(), "name": name, "label": None, "state": "uploaded",
                  "size": len(body), "digest": "sha256:" + hashlib.sha256(body).hexdigest()}
         r["assets"].append(asset)
+        self.stored[asset["id"]] = body
         return asset
 
     def update(self, r, data):
-        if data.get("draft") is False and r["draft"]:
+        r["prerelease"] = data.get("prerelease", r["prerelease"])
+        goes_public = data.get("draft") is False and r["draft"]
+        if goes_public:
             r["draft"] = False
-            self.tags.add(r["tag_name"])    # the tag appears when the release goes public
+            self.tags.setdefault(r["tag_name"], NEWEST)     # a missing tag appears now, and not with the draft
             self.published_with.append(len(r["assets"]))
+        wish = data.get("make_latest", "true" if goes_public else "false")
+        if wish != "false" and not r["draft"] and not r["prerelease"]:
+            self.latest = r["id"]
 
     def public(self, tag="v2.4.1"):
         return [r for r in self.releases.values() if r["tag_name"] == tag and not r["draft"]]

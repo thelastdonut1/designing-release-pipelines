@@ -1,10 +1,10 @@
-"""Write the made-up Larkspur releases: stand-in zips, parts lists and two indexes.
+"""Write the made-up Larkspur releases: parts lists and two indexes.
 
-Larkspur is invented. The packages and versions inside it are real. Release 1.8.0
-went out before anyone wrote parts lists. By the evening it has one, made from the
-archived file, and two fixed releases exist.
+Larkspur is invented. The packages and versions inside it are real, and the hashes are those of the packages in archive/.
+Release 1.8.0 went out before anyone wrote parts lists. By the evening it has one, made from the archived file, and two
+fixed releases exist.
 """
-import hashlib, json, zipfile
+import json
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -20,15 +20,13 @@ EVENING = [("1.8.0", "2021-11", {"pillow": "8.4.0"}), *MORNING[1:3],
            ("2.4.2", "today", {"pillow": "10.0.1", "platformdirs": "3.10.0"})]
 
 
-def stand_in(version):
-    """A zip whose bytes, and so whose hash, are the same on every machine."""
-    path = HERE / "dist" / f"larkspur-{version}-win-x64.zip"
-    path.parent.mkdir(exist_ok=True)
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
-        entry = zipfile.ZipInfo("larkspur/larkspur.py")
-        entry.create_system = 3                 # Python writes 0 here on Windows
-        z.writestr(entry, f"print('Larkspur {version}')\n")
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def hash_of(version):
+    """The hash of the archived package, from the list that make_old_release.py writes."""
+    for line in (HERE / "archive/SHA256SUMS").read_text().splitlines():
+        digest, name = line.split("  ")
+        if name == f"larkspur-{version}-win-x64.zip":
+            return digest
+    raise SystemExit(f"archive/SHA256SUMS has no {version}")
 
 
 def write_sbom(version, parts):
@@ -39,7 +37,7 @@ def write_sbom(version, parts):
         "metadata": {"component": {
             "type": "application", "name": "larkspur", "version": version,
             "purl": f"pkg:generic/larkspur@{version}",
-            "hashes": [{"alg": "SHA-256", "content": stand_in(version)}]}},
+            "hashes": [{"alg": "SHA-256", "content": hash_of(version)}]}},
         "components": [{"type": "library", "name": n, "version": v,
                         "purl": f"pkg:pypi/{n}@{v}"} for n, v in parts.items()],
     }

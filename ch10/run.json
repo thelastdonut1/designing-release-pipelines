@@ -6,5 +6,6 @@
   "hashes_in_zip.py": 0,
   "lost_licences.py": 0,
   "fields.py out/generated.cdx.json": 0,
-  "answer.py": 0
+  "answer.py": 0,
+  "bundle.py out/release out/key.pub": 0
 }

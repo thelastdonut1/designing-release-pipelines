@@ -4,9 +4,9 @@ The programs from the book *Designing Release Pipelines: From commit to customer
 private edition. Its code is public, so that you can run what the pages show. A few programs that look for a weakness in
 somebody else's project are left out.
 
-There is one folder per chapter. The README in it has a line for every program, under the name of the section where the
-program belongs: what it shows and what it needs. Most need nothing but Python 3.11 or later. They are short, and they
-work in temporary folders of their own.
+There is one folder per chapter, and one each for appendices D and E. The README in it has a line for every program,
+under the name of the section where the program belongs: what it shows and what it needs. Most need nothing but Python
+3.11 or later. They are short, and they work in temporary folders of their own.
 
 ## Run them
 
@@ -26,8 +26,8 @@ That also says which programs it skips on your machine, and why. For the program
 Chapter 14 is different. The folder `ch14` is one project, a complete release pipeline, and its own README says how to
 run it.
 
-Two workflows run all of this on Linux, Windows and macOS: `.github/workflows/labs.yml` the chapters 1 to 13, and
-`larkspur.yml` chapter 14.
+Two workflows run all of this on Linux, Windows and macOS: `.github/workflows/labs.yml` the chapters 1 to 13 and the
+appendices, and `larkspur.yml` chapter 14.
 
 ## What differs between systems
 
@@ -42,6 +42,9 @@ Two workflows run all of this on Linux, Windows and macOS: `.github/workflows/la
 
 These programs explain ideas. They aren't meant for production, and some of them do unsafe things on purpose, to show
 what goes wrong. The workflow in `ch12/before` is the plainest example.
+
+A few programs of chapter 7 install, break and remove software on the machine where you start them, or kill an installer
+halfway. Their first lines say so. Run them on a machine that you can throw away. `run_chapter.py` never starts them.
 
 ## Licenses
 

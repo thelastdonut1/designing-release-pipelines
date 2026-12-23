@@ -22,10 +22,16 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 - `notices.py`: does the license text in the zip cover what the parts list names?
 
+**What was checked**
+
+- `scan.py`: looks up a parts list in a database of known flaws, and counts the parts that nobody could look up. Needs `pip-audit` and the network.
+- `decided.py`: does every finding of the scan have a decision? The release waits until it does.
+
 **One list, one signature**
 
-- `bundle.py`: seals a release folder with one signed list, and checks a folder somebody hands you.
+- `bundle.py`: seals a release folder with one signed list, and checks a folder somebody hands you: `python bundle.py FOLDER PUBLIC-KEY-FILE`.
 - `break_it.py`: damages a sealed folder in different ways and sees which question catches it.
+- `stamp.py`: a time server for this lab, and the check of its stamps. Needs the `openssl` program.
 
 **When a customer asks**
 

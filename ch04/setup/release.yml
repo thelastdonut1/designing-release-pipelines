@@ -1,0 +1,63 @@
+# A whole workflow to start from, if you have none. It builds with build.py and publishes with the job printed in Chapter 4.
+# Put it into .github/workflows/ on your main branch, with your own bucket, region and account number in it. Start it under
+# Actions, Release, Run workflow, or with: gh workflow run release.yml -f version=0.0.1
+# Chapter 12 has the one for real use, with an approval, signatures and locked libraries.
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release, such as 2.4.1
+        required: true
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }} # typed by whoever starts the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: | # an empty version would put the files under releases//, and there they would stay
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          python build.py "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: finished
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release # the name in trust.json
+    permissions:
+      id-token: write # it may ask GitHub for an identity token
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: finished
+          path: dist/
+      # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/larkspur-publish
+          aws-region: us-east-2
+      - run: |
+          cd dist
+          ls -- * # an empty folder stops the job here
+          for file in *; do
+            aws s3api put-object --bucket larkspur-releases --if-none-match "*" \
+              --key "releases/$VERSION/$file" --body "$file" || true
+          done
+          aws s3 cp "s3://larkspur-releases/releases/$VERSION/" ../stored/ --recursive
+          diff -r . ../stored

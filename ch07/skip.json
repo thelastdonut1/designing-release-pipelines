@@ -1,8 +1,11 @@
 {
   "cut_script.py": {"Windows": "needs a POSIX shell"},
   "deb_walk.py": {"needs": ["dpkg", "dpkg-deb"]},
-  "gate.py": {"needs": ["dpkg", "dpkg-deb"]},
   "imports.py": "needs a Windows program, see its first lines",
   "installers.py": "kill_every_step.py runs it",
-  "msi_tables.py": "needs an .msi file, see its first lines"
+  "msi_tables.py": "needs an .msi file, see its first lines",
+  "gate_deb.py": {"needs": ["dpkg", "dpkg-deb"]},
+  "inside_pyinstaller.py": "needs a program that PyInstaller made, see its first lines",
+  "kill_installer.py": "kills an installer again and again, so run it by hand on a machine that you can lose",
+  "rpm_walk.py": {"needs": ["rpm", "rpmbuild"]}
 }

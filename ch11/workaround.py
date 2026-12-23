@@ -1,11 +1,11 @@
 """What does the advisory's workaround break? Delete Pillow's two readers from a copy and try.
 
-    python workaround.py            (Linux wheels of Pillow 8.4.0, 9.1.1 and 9.5.0)
+    python workaround.py            (with Pillow 8.4.0, 9.1.1 or 9.5.0 installed)
 
 PNG files still open with all three. JPEG files don't (with 9.5.0, those that carry EXIF
 data), and asking any picture for its EXIF data fails.
 """
-import shutil, subprocess, sys, tempfile
+import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 import PIL
@@ -32,11 +32,12 @@ else:
 
 with tempfile.TemporaryDirectory() as temp:
     for step in "make", "try":
-        for part in "PIL", "Pillow.libs":
-            shutil.copytree(SITE / part, Path(temp, step, part))
+        for part in SITE.iterdir():                 # the Windows package has no Pillow.libs, later ones say pillow.libs
+            if part.name == "PIL" or part.name.lower() == "pillow.libs":
+                shutil.copytree(part, Path(temp, step, part.name))
         if step == "try":
             for reader in "WebPImagePlugin.py", "TiffImagePlugin.py":
                 Path(temp, step, "PIL", reader).unlink()
         done = subprocess.run([sys.executable, "-W", "ignore", "-c", CODE, temp, step],
-                              env={"PYTHONPATH": str(Path(temp, step))}, capture_output=True, text=True)
+                              env={**os.environ, "PYTHONPATH": str(Path(temp, step))}, capture_output=True, text=True)
         print(done.stdout + done.stderr[-300:], end="")

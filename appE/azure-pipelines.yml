@@ -1,0 +1,39 @@
+trigger: none                           # somebody starts it, from main
+pool: { vmImage: ubuntu-24.04 }         # a new machine for every job
+parameters:
+  - { name: version, type: string }
+
+stages:
+  - stage: Build
+    jobs:
+      - job: Build
+        steps:
+          - script: test "$(head -n 1 version.txt)" = "$VERSION" && python build.py
+            env: { VERSION: "${{ parameters.version }}" }
+          - publish: dist
+            artifact: dist
+
+  - stage: Publish
+    lockBehavior: sequential            # one at a time, and none is dropped
+    jobs:
+      - job: Publish
+        steps:
+          - checkout: none              # it gets the files, and no source
+          - download: current
+            artifact: dist
+          - task: AzureCLI@2
+            env: { VERSION: "${{ parameters.version }}" }
+            inputs:
+              azureSubscription: larkspur-publish     # waits here for a yes
+              scriptType: bash
+              scriptLocation: inlineScript
+              workingDirectory: $(Pipeline.Workspace)
+              inlineScript: |           # each name once, then a look at what is stored
+                set -e                  # this task goes on after an error by itself
+                test -z "$(find dist -type l)"    # a link could point at a secret
+                az storage blob upload-batch --auth-mode login --account-name larkspur \
+                  --source dist --destination releases --destination-path "$VERSION"
+                mkdir stored
+                az storage blob download-batch --auth-mode login --account-name larkspur \
+                  --source releases --pattern "$VERSION/*" --destination stored
+                diff -r dist "stored/$VERSION"

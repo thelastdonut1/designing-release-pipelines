@@ -1,0 +1,5 @@
+{
+  "check_files.py": "needs three schemas, see its first lines",
+  "try_uploads.py": {"Windows": "needs Linux or macOS", "needs": ["aws", "az", "azurite-blob"]},
+  "try_pointer.py": "needs chapter 12's workflow, and what try_uploads.py needs"
+}

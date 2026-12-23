@@ -6,8 +6,7 @@ ch09/data/*
 !ch09/data/unmerged/
 ch09/data/unmerged/trusted_root.jsonl
 ch10/out/
-ch11/archive/
-ch11/dist/
+ch11/archive/*.zip
 ch11/releases*.json
 ch11/sboms/
 ch11/vex/

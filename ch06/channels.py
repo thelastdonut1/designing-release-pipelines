@@ -26,6 +26,7 @@ def write_beside(path, data):
     handle, name = tempfile.mkstemp(dir=path.parent)
     with os.fdopen(handle, "wb") as f:
         f.write(data)
+    os.chmod(name, 0o644)                                  # mkstemp closes it to everybody else, web servers too
     return Path(name)
 
 
