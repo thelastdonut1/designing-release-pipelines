@@ -9,8 +9,8 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-package = json.load(open("data/packument.json"))
-keys = {k["keyid"]: k for k in json.load(open("data/keys.json"))["keys"]}
+package = json.load(open("data/packument.json", encoding="utf-8"))
+keys = {k["keyid"]: k for k in json.load(open("data/keys.json", encoding="utf-8"))["keys"]}
 old, new = package["versions"]["3.0.0"]["dist"], package["versions"]["5.0.3"]["dist"]
 
 

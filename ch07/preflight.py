@@ -1,5 +1,5 @@
 """Look before you leap: every reason not to install, collected before anything is changed."""
-import json, os, shutil, tempfile
+import json, os, shutil, subprocess, tempfile
 from pathlib import Path
 
 MB = 1024 * 1024
@@ -18,9 +18,10 @@ def preflight(machine: Path, version: str, need: int, free=lambda p: shutil.disk
     if lock.exists():
         problems.append(f"Larkspur is running (process {lock.read_text()}); close it and try again")
     for folder in ("programs", "bin", "services", "registry"):
+        trial = machine / folder / f"larkspur-{os.getpid()}.tmp"
         try:
-            with tempfile.TemporaryFile(dir=machine / folder):
-                pass                                        # asking about rights is unreliable, so try to write
+            trial.touch(exist_ok=False)                     # asking about rights is unreliable, so try to write
+            trial.unlink()
         except OSError as error:
             problems.append(f"can't write to {folder}: {error.strerror}")
     return problems
@@ -38,6 +39,8 @@ if __name__ == "__main__":
         (machine / path).write_text(text)
     (machine / "services").mkdir()
     (machine / "services").chmod(0o555)                     # no effect if you run this as root
+    if os.name == "nt":                                     # there it takes a rule: nobody may add a file
+        subprocess.run(["icacls", machine / "services", "/deny", "*S-1-1-0:(WD)"], check=True, capture_output=True)
     before = contents(machine)
     problems = preflight(machine, "2.4.1", need=90 * MB, free=lambda p: 95 * MB)
     print("Larkspur 2.4.1 can't be installed. Nothing has been changed.")

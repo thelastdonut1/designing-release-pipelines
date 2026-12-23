@@ -12,7 +12,7 @@ EXTRA = 'print("a line that is in no commit")\n'
 
 def git(*args, cwd):
     return subprocess.run(["git", "-c", "user.name=demo", "-c", "user.email=demo@example.com",
-                           "-c", "commit.gpgsign=false", *args],
+                           "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *args],
                           cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 

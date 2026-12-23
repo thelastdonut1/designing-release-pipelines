@@ -18,7 +18,7 @@ def git(where: Path, *args: str) -> tuple[int, list[str]]:
 
 
 def commit(where: Path, message: str) -> str:
-    (where / "app.py").write_text(f"print('{message}')\n")
+    (where / "app.py").write_text(f"print('{message}')\n", newline="\n")
     git(where, "add", ".")
     git(where, "commit", "-q", "-m", message)
     return git(where, "rev-parse", "HEAD")[1][0]

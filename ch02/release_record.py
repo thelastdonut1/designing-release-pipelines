@@ -41,11 +41,17 @@ def whatis(data: bytes, records: list[dict]) -> list[str]:
     return found
 
 
+def written_by_a_shell(file: str) -> str:
+    """Text from a file made with ">". That is UTF-8, except in Windows PowerShell 5, which writes UTF-16."""
+    data = Path(file).read_bytes()
+    return data.decode("utf-16" if data[:2] == b"\xff\xfe" else "utf-8")
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 5 and sys.argv[1] == "make":
         print(json.dumps(make(*sys.argv[2:5], [Path(p) for p in sys.argv[5:]])))
     elif len(sys.argv) > 3 and sys.argv[1] == "whatis":
-        known = [json.loads(line) for line in Path(sys.argv[2]).read_text().splitlines()]
+        known = [json.loads(line) for line in written_by_a_shell(sys.argv[2]).splitlines()]
         for path in map(Path, sys.argv[3:]):
             print(path.name)
             for answer in whatis(path.read_bytes(), known) or [f"in none of these {len(known)} records"]:

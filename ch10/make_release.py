@@ -3,7 +3,7 @@
     python -m venv .tools && .tools/bin/pip install cyclonedx-bom pytest pip-audit cryptography
     .tools/bin/python make_release.py            (Windows: .tools\\Scripts\\python make_release.py)
 """
-import json, os, platform, shutil, subprocess, sys, tempfile, time, venv, zipfile
+import json, os, platform, shutil, subprocess, sys, sysconfig, tempfile, time, venv, zipfile
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
@@ -126,7 +126,7 @@ def make(folder: Path, run_id: str) -> None:
     text, silent = notices(site, extra)
     pack(site, product, text)
     generated = WORK / "generated.cdx.json"
-    tool = Path(sys.executable).parent / "cyclonedx-py"
+    tool = shutil.which("cyclonedx-py", path=sysconfig.get_path("scripts"))
     run(tool, "environment", WORK / "env", "-o", generated)
     sbom = parts.complete(site, json.loads(generated.read_text()), product, extra)
     stop = parts.gate(product, sbom, INSIDE, previous_count())

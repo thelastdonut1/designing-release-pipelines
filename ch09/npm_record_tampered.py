@@ -2,9 +2,9 @@
 import base64, copy, json
 from npm_record import Record
 
-roots = json.load(open("data/trusted_root.json"))
-genuine = json.load(open("data/att-3.0.0.json"))["attestations"][1]["bundle"]
-other = json.load(open("data/att-3.0.0.json"))["attestations"][0]["bundle"]        # npm's own record
+roots = json.load(open("data/trusted_root.json", encoding="utf-8"))
+genuine = json.load(open("data/att-3.0.0.json", encoding="utf-8"))["attestations"][1]["bundle"]
+other = json.load(open("data/att-3.0.0.json", encoding="utf-8"))["attestations"][0]["bundle"]        # npm's own record
 tarball = open("data/sigstore-3.0.0.tgz", "rb").read()
 CHECKS = {"statement_signed": "statement's signature", "issued_by_sigstore": "certificate chain",
           "issuance_published": "promise to publish", "log_signed_time": "log's signature",

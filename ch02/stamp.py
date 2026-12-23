@@ -46,15 +46,15 @@ def show(title: str, source: Path) -> None:
 with tempfile.TemporaryDirectory() as folder:
     origin = Path(folder) / "origin"
     origin.mkdir()
-    (origin / "go.mod").write_text("module example.com/larkspur/v2\n\ngo 1.24\n")
-    (origin / "main.go").write_text(SOURCE)
+    (origin / "go.mod").write_text("module example.com/larkspur/v2\n\ngo 1.24\n", newline="\n")
+    (origin / "main.go").write_text(SOURCE, newline="\n")
     run(origin, "git", "init", "-q", "-b", "main")
     run(origin, "git", "add", ".")
     run(origin, "git", "commit", "-q", "-m", "Larkspur 2.4.1")
     run(origin, "git", "tag", "v2.4.1")
     show("built from the tagged commit", origin)
 
-    with (origin / "main.go").open("a") as f:
+    with (origin / "main.go").open("a", newline="\n") as f:
         f.write("\n// a quick fix nobody committed\n")
     show("the same, with an edit that was not committed", origin)
 

@@ -2,7 +2,7 @@
 
 First: which program built this wheel? Second: what date does npm give every file?
 """
-import re, subprocess, sys, tarfile, tempfile, time, zipfile
+import re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 from pathlib import Path
 
 PROJECT = '[build-system]\nrequires = ["%s"]\nbuild-backend = "setuptools.build_meta"\n' \
@@ -26,6 +26,6 @@ if __name__ == "__main__":
         for n, requires in enumerate(("setuptools", "setuptools==80.9.0")):
             print(f"asked for {requires:<20} built by {built_by(root / str(n), requires)}")
         (root / "package.json").write_text('{"name": "larkspur", "version": "2.4.1"}\n')
-        subprocess.run(["npm", "pack", "--silent"], cwd=root, check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([shutil.which("npm"), "pack", "--silent"], cwd=root, check=True, stdout=subprocess.DEVNULL)
         with tarfile.open(root / "larkspur-2.4.1.tgz") as z:
             print("npm's date:", {time.strftime("%Y-%m-%d", time.gmtime(m.mtime)) for m in z.getmembers()})

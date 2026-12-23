@@ -11,6 +11,7 @@ For each version, check out its tag, build it twice, and compare with the wheel 
 A wheel is a zip file, so there are degrees of "the same": the same bytes; the same files in a different
 zip; or the same program, with different packaging details in the .dist-info folder.
 Needs git and pip 25.3 or later. Everything else is standard library.
+Git for Windows gives text files other line endings unless autocrlf is off, and then no version would match.
 """
 import calendar, collections, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, urllib.request, zipfile
 
@@ -82,7 +83,8 @@ def drill(mirror, version, url, work):
     verdicts = []
     for kind in ("today", "recorded"):
         src, out = work / f"src-{kind}", work / kind
-        run("git", "clone", "-q", "--branch", tag, "--depth", "1", mirror.as_uri(), src).check_returncode()
+        run("git", "-c", "core.autocrlf=false", "clone", "-q", "--branch", tag, "--depth", "1",
+            mirror.as_uri(), src).check_returncode()
         if kind == "recorded":
             put_back(shipped, src)
         verdicts.append(compare(build(src, out, pin if kind == "recorded" else None), shipped))

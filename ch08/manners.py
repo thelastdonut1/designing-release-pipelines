@@ -41,7 +41,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 def serve(port: int) -> Server:
-    server = Server(("localhost", port), Trouble)
+    server = Server(("127.0.0.1", port), Trouble)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -56,7 +56,8 @@ def simplest() -> None:
                 done = subprocess.run([sys.executable, program], capture_output=True, text=True, timeout=60)
                 print(f"  {done.stdout.strip()}\n  {done.stderr.strip().splitlines()[-1]}\n  exit code {done.returncode}")
             except subprocess.TimeoutExpired as still:
-                print(f"  {still.stdout.decode().strip()}\n  still waiting after {still.timeout} seconds")
+                said = still.stdout if isinstance(still.stdout, str) else still.stdout.decode()     # text on Windows
+                print(f"  {said.strip()}\n  still waiting after {still.timeout} seconds")
             if server:
                 server.shutdown()
 
@@ -71,9 +72,9 @@ def politely() -> None:
     print(f"{'the server':26}{'took':>7}   {'outcome':34}next look in")
     for name, number, path in cases:
         began = time.monotonic()
-        data, trouble, failures, wait = polite.look(f"http://localhost:{number}{path}", failures=0)
+        data, trouble, failures, wait = polite.look(f"http://127.0.0.1:{number}{path}", failures=0)
         outcome = f"{len(data)} bytes" if data else trouble
-        print(f"{name:26}{time.monotonic() - began:5.1f} s   {outcome:34}{wait / 3600:.1f} hours", flush=True)
+        print(f"{name:26}{time.monotonic() - began:5.1f} s   {outcome:33} {wait / 3600:.1f} hours", flush=True)
     server.shutdown()
 
 

@@ -137,8 +137,8 @@ class Record:
 
 
 if __name__ == "__main__":
-    roots = json.load(open("data/trusted_root.json"))
-    bundle = json.load(open("data/att-3.0.0.json"))["attestations"][1]["bundle"]
+    roots = json.load(open("data/trusted_root.json", encoding="utf-8"))
+    bundle = json.load(open("data/att-3.0.0.json", encoding="utf-8"))["attestations"][1]["bundle"]
     r = Record(bundle, roots)
     proof, moment = r.entry["inclusionProof"], "%Y-%m-%d %H:%M:%S"
     signer, vouched = (text.removeprefix("https://") for text in r.signer())

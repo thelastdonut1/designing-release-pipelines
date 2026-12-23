@@ -81,7 +81,7 @@ def _():
     (folder / "app.exe").write_bytes(b"one program"); (folder / "other.exe").write_bytes(b"another one")
     with zipfile.ZipFile(folder / "larkspur-2.4.1.zip", "w") as z: z.write(folder / "app.exe", "app.exe")
     python = Path(sys.executable).as_posix()
-    line1, line2 = "git ls-remote --tags https://github.com/cli/cli > tags.txt", f"{'& ' if WIN else ''}'{python}' release_record.py make 2.4.1 0123456789abcdef 1841 larkspur-2.4.1.zip >> releases.jsonl"
+    line1, line2 = "git ls-remote --tags https://github.com/cli/cli > tags.txt", f"& '{python}' release_record.py make 2.4.1 0123456789abcdef 1841 larkspur-2.4.1.zip >> releases.jsonl"
     shells = {"bash": ["bash", "-c"], "pwsh": ["pwsh", "-NoProfile", "-Command"], "powershell": ["powershell", "-NoProfile", "-Command"]}
     for name, start in shells.items():
         if not shutil.which(start[0]): continue
@@ -138,7 +138,7 @@ def _():
 
 @part("ch07/packages for Windows")
 def _():
-    lab("ch07", "msi_tables.py", fetch(f"{GH}/v2.89.0/gh_2.89.0_windows_amd64.msi"), "File:FileName,FileSize,Component_", "Environment:Name,Value,Component_", "Registry:Key,Name,Value",
+    lab("ch07", "msi_tables.py", fetch(f"{GH}/v2.108.0/gh_2.108.0_windows_amd64.msi"), "File:FileName,FileSize,Component_", "Environment:Name,Value,Component_", "Registry:Key,Name,Value",
         "InstallExecuteSequence:Sequence,Action")
     for spec, name, word in (("uv==0.14.0", "uv-0.14.0", "uvx"), ("numpy==2.3.4", "numpy-2.3.4", "_multiarray_umath.")):
         subprocess.run([sys.executable, "-m", "pip", "download", "-q", "--no-deps", "--only-binary=:all:", "--platform", "win_amd64", "--python-version", "313", "-d", T / "wheels", spec], check=True, env=ENV)
@@ -151,7 +151,10 @@ def _():
     lab("ch08", "deltas.py", env={"NODE_MODULES": str(T / "blocks" / "node_modules")})
     for v in ("0.13.16", "0.13.17"):
         subprocess.run([sys.executable, "-m", "pip", "download", "-q", "--no-deps", "--only-binary=:all:", "--platform", "manylinux_2_17_x86_64", "-d", T / "uv", f"uv=={v}"], check=True, env=ENV)
-    old, new = (next((T / "uv").glob(f"uv-{v}-*.whl")) for v in ("0.13.16", "0.13.17"))
+    old, new = (T / f"uv-{v}" for v in ("0.13.16", "0.13.17"))
+    for program in (old, new):
+        with zipfile.ZipFile(next((T / "uv").glob(program.name + "-*.whl"))) as z:
+            program.write_bytes(z.read(next(n for n in z.namelist() if n.endswith("/scripts/uv"))))
     lab("ch08", "pair_delta.py", old, new)
 
 
@@ -171,7 +174,7 @@ def _():
 def _():
     git("init", "-q", "minisign"); git("-C", "minisign", "fetch", "-q", "--depth", "1", "https://github.com/jedisct1/minisign", "f395748aecdbfb85cbcd94e3eaf96865cb1e3859")
     git("-C", "minisign", "checkout", "-q", "FETCH_HEAD")
-    show("ch09/zig build minisign", [sys.executable, "-m", "ziglang", "build", "--release=small"], T / "minisign")
+    show("ch09/zig build minisign", [sys.executable, "-m", "ziglang", "build", "--release=small", *([] if MAC else ["-Dwithout-libsodium"])], T / "minisign")
     program = next(p for p in (T / "minisign" / "zig-out" / "bin").iterdir() if p.stem == "minisign" and p.suffix in ("", ".exe"))
     lab("ch09", "renamed.py", program); lab("ch09", "signed_list.py", program)
 

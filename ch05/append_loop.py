@@ -2,7 +2,7 @@
 
 Usage: python append_loop.py      (needs pip install awscli in the same environment)
 """
-import hashlib, os, subprocess, sys, tempfile, threading, json
+import hashlib, os, shutil, subprocess, sysconfig, tempfile, threading, json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class B(BaseHTTPRequestHandler):
     protocol_version="HTTP/1.1"; data=b"old-line\n"; lose=True; log=[]
@@ -31,7 +31,7 @@ class B(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
 s=ThreadingHTTPServer(("127.0.0.1",0),B); threading.Thread(target=s.serve_forever,daemon=True).start()
 env={**os.environ,"AWS_ACCESS_KEY_ID":"t","AWS_SECRET_ACCESS_KEY":"t","AWS_DEFAULT_REGION":"us-east-1","NO_PROXY":"127.0.0.1","AWS_REQUEST_CHECKSUM_CALCULATION":"when_required","AWS_EC2_METADATA_DISABLED":"true"}
-aws=[os.path.join(os.path.dirname(sys.executable),"aws"),"--endpoint-url",f"http://127.0.0.1:{s.server_port}","s3api"]
+aws=[shutil.which("aws",path=sysconfig.get_path("scripts")),"--endpoint-url",f"http://127.0.0.1:{s.server_port}","s3api"]
 def attempt():
     with tempfile.TemporaryDirectory() as d:
         f=os.path.join(d,"m")

@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 ENV = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
 SYSTEM = {"Darwin": "macOS"}.get(platform.system(), platform.system())
 LIMIT = int(os.environ.get("LIMIT", 900))                 # seconds for one program
+sys.stdout.reconfigure(encoding="utf-8")                  # Windows would use an older set of characters
 failed = []
 
 
@@ -48,7 +49,8 @@ def run(command: str, work: Path) -> tuple:
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         return done.returncode, done.stdout
     except subprocess.TimeoutExpired as late:
-        return f"no end after {LIMIT} s", (late.stdout or b"").decode("utf-8", "replace")
+        said = late.stdout or b""                          # bytes, but text on Windows
+        return f"no end after {LIMIT} s", said if isinstance(said, str) else said.decode("utf-8", "replace")
 
 
 for chapter in (name.strip("/\\") for name in sys.argv[1:]):

@@ -14,7 +14,7 @@ ENV = os.environ | {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER"
                     (("NAME", "demo"), ("EMAIL", "demo@example.com"), ("DATE", "2026-01-05T09:00:00Z"))}
 FILE = ".github/workflows/larkspur.yml"
 GUARD = "stop unless this commit is on main"
-RULES = {'"v* tags may publish"': "refs/tags/v*", '"only main may publish"': "refs/heads/main"}
+RULES = {"rule: v* tags": "refs/tags/v*", "rule: only main": "refs/heads/main"}      # who may publish
 
 
 def git(*args, ok=(0,)):
@@ -37,8 +37,8 @@ def start(ref: str) -> dict:
     on_main = git("merge-base", "--is-ancestor", ref, "main", ok=(0, 1)) == 0
     stopped = GUARD in steps and not on_main                       # the guard only works if it is still there
     allowed = [not stopped and fnmatch.fnmatchcase(ref, pattern) for pattern in RULES.values()]
-    return {"file from": git("rev-parse", "--short=7", ref + "^{commit}"), "on main": "yes" if on_main else "no",
-            "guard in it": "yes" if GUARD in steps else "gone"} | {
+    return {"commit": git("rev-parse", "--short=7", ref + "^{commit}"), "merged": "yes" if on_main else "no",
+            "check in its file": "yes" if GUARD in steps else "gone"} | {
             rule: "publishes" if yes else "refused" for rule, yes in zip(RULES, allowed)}
 
 

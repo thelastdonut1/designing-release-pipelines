@@ -53,8 +53,9 @@ def build(day: str, source: Path, index: Path, caches: Path, use_cache: bool = T
     graph = json.loads(conan(home, "install", source, "--build=missing", "--format=json"))
     node = next(n for n in graph["graph"]["nodes"].values() if n["name"] == "squeeze")
     package = conan(home, "cache", "path", f"{node['ref']}:{node['package_id']}").strip()
-    exe = home / "larkspur"
-    subprocess.run(["cc", "-O2", f"-I{package}/include", "-o", exe, source / "main.c"], check=True)
+    exe = home / ("larkspur.exe" if os.name == "nt" else "larkspur")
+    subprocess.run(["cc", "-O2", f"-I{package}/include", "-o", exe, source / "main.c"], check=True,
+                   env=dict(os.environ, SOURCE_DATE_EPOCH="1700000000"))         # Windows programs hold a time
     if not hit and use_cache:
         shutil.copytree(home, caches / key, symlinks=True)              # save
     revision = node["ref"].split("#")[1][:7]

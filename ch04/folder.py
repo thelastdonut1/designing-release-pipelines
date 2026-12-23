@@ -42,16 +42,22 @@ with tempfile.TemporaryDirectory() as home:
         os._exit(0)
     os.waitpid(child, 0)
 
-    big, target = b"x" * 400_000_000, share / "larkspur.iso"
+    size, target = 400_000_000, share / "larkspur.iso"
+
+    def copy_in():                               # in pieces, as copying programs do
+        with open(target, "wb") as f:
+            for _ in range(160):
+                f.write(b"x" * (size // 160))
+
     seen = set()
-    writer = threading.Thread(target=lambda: target.write_bytes(big))
+    writer = threading.Thread(target=copy_in)
     writer.start()
     while writer.is_alive():
         if target.exists():
             seen.add(target.stat().st_size)
         time.sleep(0.001)
     writer.join()
-    part = sorted(s for s in seen if 0 < s < len(big))
-    print(f"while one {len(big):,} byte file was copied in, a reader saw {len(part)} other sizes,",
+    part = sorted(s for s in seen if 0 < s < size)
+    print(f"while one {size:,} byte file was copied in, a reader saw {len(part)} other sizes,",
           f"for example {part[len(part) // 2]:,}" if part else "")
     os.chdir("/")
