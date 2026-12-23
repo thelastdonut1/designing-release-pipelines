@@ -1,0 +1,5 @@
+{
+  "ask_the_program.py": "runs with the Python in out/env, see its first lines",
+  "old_certificate.py": "needs a list of trusted roots, see its first lines",
+  "parts.py": "make_release.py runs it"
+}
