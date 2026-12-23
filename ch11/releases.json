@@ -1,0 +1,27 @@
+[
+  {
+    "version": "1.8.0",
+    "shipped": "2021-11",
+    "sbom": null
+  },
+  {
+    "version": "2.0.0",
+    "shipped": "2022-06",
+    "sbom": "sboms/larkspur-2.0.0.cdx.json"
+  },
+  {
+    "version": "2.2.0",
+    "shipped": "2023-04",
+    "sbom": "sboms/larkspur-2.2.0.cdx.json"
+  },
+  {
+    "version": "2.4.0",
+    "shipped": "2023-07",
+    "sbom": "sboms/larkspur-2.4.0.cdx.json"
+  },
+  {
+    "version": "2.4.1",
+    "shipped": "2023-08",
+    "sbom": "sboms/larkspur-2.4.1.cdx.json"
+  }
+]

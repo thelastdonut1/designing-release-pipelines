@@ -1,0 +1,97 @@
+# Two questions for real machines. Do the made-up program's Windows packages let a picture reach a flawed library?
+# And what does a scanner say about their parts lists? The flaw is from 2023 and has been repaired since.
+name: try ch11 windows
+on:
+  push:
+    branches: [try/ch11-windows]
+permissions:
+  contents: read
+concurrency:
+  group: try-ch11-windows
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+defaults:
+  run:
+    working-directory: ch11
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        python: ["3.9", "3.10", "3.11"]
+        include:
+          - {python: "3.9", pillow: "8.4.0"}
+          - {python: "3.10", pillow: "9.1.1"}
+          - {python: "3.11", pillow: "9.5.0"}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Pack the releases
+        run: python make_old_release.py
+      - name: Three pictures, every package that this Python can run
+        run: python two_doors.py
+      - name: The library by itself
+        run: |
+          python -m pip install -q --disable-pip-version-check Pillow==${{ matrix.pillow }}
+          python workaround.py
+      - name: Count the calls into the library
+        if: matrix.python == '3.11'
+        run: |
+          python open_picture.py
+          python -m pip install -q --disable-pip-version-check Pillow==10.0.0
+          python open_picture.py
+  scanner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the scanner and check it against its own list
+        run: |
+          base=https://github.com/google/osv-scanner/releases/download/v2.8.1
+          curl -fsSLO "$base/osv-scanner_linux_amd64"
+          curl -fsSLO "$base/osv-scanner_SHA256SUMS"
+          sha256sum --check --ignore-missing osv-scanner_SHA256SUMS
+          install osv-scanner_linux_amd64 "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" --version
+      - name: One parts list for each release
+        run: |
+          for list in sboms/larkspur-*.cdx.json; do
+            code=0; "$RUNNER_TEMP/osv-scanner" scan source -L "$list" || code=$?
+            echo "$list: exit code $code"
+          done
+      - name: Which flaws, as names
+        run: |
+          code=0; "$RUNNER_TEMP/osv-scanner" scan source -L sboms/larkspur-2.2.0.cdx.json --format json --output-file found.json || code=$?
+          echo "exit code $code"
+          python3 -c "import json; found = json.load(open('found.json')); [print(p['package']['name'], p['package']['version'], len(p['groups']), 'flaws, the one from the news among them:', any('CVE-2023-4863' in g['aliases'] for g in p['groups'])) for r in found['results'] for p in r['packages']]"
+      - name: Lists about which the scanner can't know anything
+        run: |
+          python3 - <<'PY'
+          import json
+          base = {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1}
+          part = {"type": "library", "name": "libwebp", "version": "1.3.1", "purl": "pkg:generic/libwebp@1.3.1"}
+          json.dump({**base, "components": [part]}, open("generic.cdx.json", "w"))
+          json.dump({**base, "components": [{k: v for k, v in part.items() if k != "purl"}]}, open("nameless.cdx.json", "w"))
+          json.dump({**base, "components": []}, open("empty.cdx.json", "w"))
+          PY
+          for list in generic.cdx.json nameless.cdx.json empty.cdx.json; do
+            code=0; "$RUNNER_TEMP/osv-scanner" scan source -L "$list" || code=$?
+            echo "$list: exit code $code"
+          done
+      - name: Today's record of the flaw, and the daily question
+        run: |
+          curl -fsS -o today.json https://api.osv.dev/v1/vulns/GHSA-j7hp-h8jx-5ppr
+          python3 -c "import json; r = json.load(open('today.json')); print(r['id'], 'changed', r['modified'], 'packages', len({(a['package']['ecosystem'], a['package']['name']) for a in r['affected']}))"
+          code=0; python3 watch.py today.json || code=$?
+          echo "exit code $code"

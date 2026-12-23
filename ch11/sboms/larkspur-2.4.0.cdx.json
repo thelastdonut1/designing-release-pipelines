@@ -1,0 +1,33 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "larkspur",
+      "version": "2.4.0",
+      "purl": "pkg:generic/larkspur@2.4.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "58e772a5e74fdf48a8eefbfed67436b5c16b7d5748f5bbe22a04fdf38cc203f9"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "pillow",
+      "version": "10.0.0",
+      "purl": "pkg:pypi/pillow@10.0.0"
+    },
+    {
+      "type": "library",
+      "name": "platformdirs",
+      "version": "3.8.0",
+      "purl": "pkg:pypi/platformdirs@3.8.0"
+    }
+  ]
+}
