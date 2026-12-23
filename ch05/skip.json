@@ -1,0 +1,5 @@
+{
+  "outside.py": "needs the address of a release, see its first lines",
+  "package_contents.py": "needs two packages, see its first lines",
+  "publish.py": "needs a server, starting_points.py brings one"
+}
