@@ -77,7 +77,7 @@ for _ in range(300):
     command, env = child("loop")
     with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, text=True) as process:
         process.stdout.readline()
-        time.sleep(random.uniform(0, 0.03))
+        time.sleep(random.uniform(0, 0.3 if os.name == "nt" else 0.03))    # one round takes longer on Windows
         process.kill()
     by_chance[verdict()] += 1
 print("killed at every step:    ", dict(planned))
