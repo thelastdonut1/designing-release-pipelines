@@ -10,9 +10,10 @@ git diff --no-index settings-2.4.0.json settings-2.4.1.json
 Needs gh, GitHub's own command, signed in. In a workflow, the job needs the permissions `actions: read` and `contents:
 read`, and the step `GH_TOKEN: ${{ github.token }}` in its `env`.
 
-Three things have to be written down by hand. Who may bypass a ruleset is shown only to people who may change that
-ruleset. GitHub's reference names no field that says whether administrators may skip the rules of an environment. And a
-protected branch that no ruleset covers has one of the older rules, which only an administrator's login may read.
+Whether administrators may skip the rules of an environment stands under `can_admins_bypass`. GitHub sends that field
+(we saw it in December 2026), and its reference doesn't mention it. Two things have to be written down by hand. Who may
+bypass a ruleset is shown only to people who may change that ruleset. And a protected branch that no ruleset covers has
+one of the older rules, which only an administrator's login may read.
 What can't be read is written down as "unknown", and the exit code is then 1.
 """
 import datetime, json, re, subprocess, sys

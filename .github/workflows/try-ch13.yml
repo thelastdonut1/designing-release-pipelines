@@ -32,7 +32,7 @@ cache-mode: none
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04 # by number, because `ubuntu-latest` moves (Chapter 3)
     timeout-minutes: 30 # GitHub's own limit is 360 (Chapter 13)
     permissions:
       contents: read
@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: read # to see whether the gate has a guard
+      actions: read # to ask whether the gate has a reviewer
     steps:
       - name: Stop if nobody would be asked
         continue-on-error: true # TEST
@@ -89,7 +89,7 @@ jobs:
           LAST: ${{ inputs.last_tag }}
       - name: Show what is waiting for a yes
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ inputs.version || 'rehearsal' }}
           PAGE: ${{ github.server_url }}/${{ github.repository }}
         run: |
           last="$(git describe --tags --abbrev=0 --match 'v*' ||
@@ -98,6 +98,7 @@ jobs:
             echo "## Larkspur $VERSION, from $GITHUB_REF_NAME at ${GITHUB_SHA::7}"
             echo "[Everything since $last]($PAGE/compare/$last...$GITHUB_SHA)"
             echo '```text'
+            # the workflows, and whatever steers your own build
             git diff --stat "$last" HEAD -- .github build.py requirements.txt
             (cd dist && sha256sum -- *)
             echo '```'
@@ -195,14 +196,14 @@ jobs:
         env:
           TRIP: ${{ inputs.two_papers }} # TEST
         run: | # each name once, then a look at what is stored (Chapter 4)
-          cd dist
+          ls -- dist/* # an empty folder stops the job here
           [ "$TRIP" != "true" ] || { echo "The network is gone"; exit 1; } # TEST
-          for file in *; do
+          for file in dist/*; do
             aws s3api put-object --bucket larkspur-releases --if-none-match "*" \
-              --key "releases/$VERSION/$file" --body "$file" || true
+              --key "releases/$VERSION/${file##*/}" --body "$file" || true
           done
-          aws s3 cp "s3://larkspur-releases/releases/$VERSION/" ../stored/ --recursive
-          diff -r . ../stored
+          aws s3 cp "s3://larkspur-releases/releases/$VERSION/" stored/ --recursive
+          diff -r dist stored
       - run: | # the pointer moves last, and only to the newest version
           newest="$(aws s3 ls s3://larkspur-releases/releases/ |
             awk '{print $2}' | sort -V | tail -n 1)"
@@ -214,13 +215,12 @@ jobs:
             echo "latest.json stays as it is, because the newest release is $newest"
           fi
       - run: | # the papers go into a store of their own, in the same way (Chapter 10)
-          cd evidence
-          find * -type f | while read -r file; do
+          find evidence -type f | while read -r file; do
             aws s3api put-object --bucket larkspur-evidence --if-none-match "*" \
-              --key "$VERSION/$GITHUB_RUN_ID/$file" --body "$file" || true
+              --key "$VERSION/$GITHUB_RUN_ID/${file#evidence/}" --body "$file" || true
           done
-          aws s3 cp "s3://larkspur-evidence/$VERSION/$GITHUB_RUN_ID/" ../filed/ --recursive
-          diff -r . ../filed
+          aws s3 cp "s3://larkspur-evidence/$VERSION/$GITHUB_RUN_ID/" filed/ --recursive
+          diff -r evidence filed
       - name: Say what to do next
         if: failure() || cancelled()
         run: |
