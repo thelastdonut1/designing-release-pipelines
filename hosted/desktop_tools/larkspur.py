@@ -112,7 +112,10 @@ def compile_only(name: str, numbers, mark: str) -> Path:
 # ---- what a machine has of it --------------------------------------------------------------------------------------------
 def which(path: Path) -> str:
     """The version that a file belongs to, or how much of a version's file it is. A temporary file can belong to any of them."""
-    content = path.read_bytes()
+    try:
+        content = path.read_bytes()
+    except PermissionError:
+        return "open in another program"
     version = KNOWN.get(hashlib.sha256(content).hexdigest())
     if version or not content:
         return version or "empty"

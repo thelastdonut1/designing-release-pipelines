@@ -5,8 +5,9 @@
     python try_pyinstaller.py version FOLDER       what Windows says about the .exe
     python try_pyinstaller.py kill FOLDER          what a one-file program leaves behind
     python try_pyinstaller.py inside FOLDER        what somebody can see from outside
+    python try_pyinstaller.py path FOLDER          which files come from where, with this machine's PATH and with a short one
 """
-import hashlib, os, platform, shutil, subprocess, sys, tempfile, time, zipfile
+import ast, collections, hashlib, os, platform, shutil, subprocess, sys, tempfile, time, zipfile
 from pathlib import Path
 from where_they_differ import differences
 
@@ -92,7 +93,7 @@ def ask_windows(program: Path) -> str:
 def version(root: Path):
     here = Path(tempfile.gettempdir(), "larkspur-version")
     plain = pyinstaller(here / "plain", "file")
-    print("nobody says anything:   ", ask_windows(plain))
+    print("nobody says anything:   ", ask_windows(plain), "| read with exe_version.py:", subprocess.run([sys.executable, "exe_version.py", plain], capture_output=True, text=True).stderr.strip().split("\n")[-1])
     print("--version-file:         ", ask_windows(pyinstaller(here / "given", "file", more=("--version-file", str(APP / "version.txt")))))
     print("one folder, the same:   ", ask_windows(pyinstaller(here / "folder", "folder", more=("--version-file", str(APP / "version.txt"))) / "larkspur.exe"))
     tool = Path(sys.executable).with_name("pyi-set_version.exe")
@@ -138,6 +139,32 @@ def kill(root: Path):
         time.sleep(2)
     subprocess.run([program], check=True, capture_output=True)
     print("\nit runs once more to its end; left:", unpacked() or "nothing")
+
+
+def sources(where: Path, name="larkspur") -> dict:
+    """{file in the bundle: file that PyInstaller took}, from the notes that it leaves in its build folder."""
+    notes = ast.literal_eval((where / "build" / name / "COLLECT-00.toc").read_text(encoding="utf-8"))
+    return {row[0]: row[1] for part in notes if isinstance(part, list) for row in part if isinstance(row, tuple) and len(row) == 3 and row[2] in ("BINARY", "EXTENSION", "DATA")}
+
+
+def path(root: Path):
+    here = Path(tempfile.gettempdir(), "larkspur-path")
+    windows = os.environ["SystemRoot"]
+    short = ";".join([str(Path(sys.executable).parent), windows + r"\System32", windows])
+    seen = {}
+    for label, value in (("the machine's PATH", os.environ["PATH"]), ("a short PATH", short)):
+        built = pyinstaller(here / label.replace(" ", "-").replace("'", ""), "folder", PATH=value, **SETTINGS["seed and time"])
+        taken = sources(built.parent.parent)
+        folders = collections.Counter(str(Path(source).parent) for source in taken.values())
+        seen[label] = listing(built)
+        print(f"\n{label} ({value.count(';') + 1} folders): {len(seen[label])} files, {sum(p.stat().st_size for p in seen[label].values()) / 1e6:.1f} MB, taken from:")
+        for folder, number in folders.most_common():
+            print(f"    {number:3}  {folder}")
+        print("    it says:", subprocess.run([built / "larkspur.exe"], capture_output=True, text=True).stdout.strip())
+    one, other = seen.values()
+    print("\nonly with the machine's PATH:", len(set(one) - set(other)), "files, such as", sorted(set(one) - set(other), key=lambda n: ("api-ms" in n, n))[:3])
+    print("in both, with other bytes:", [n for n in one if n in other and sha(one[n]) != sha(other[n])] or "none")
+    print("ucrtbase.dll:", ask_windows(one["_internal/ucrtbase.dll"]) if "_internal/ucrtbase.dll" in one else "not there")
 
 
 def inside(root: Path):

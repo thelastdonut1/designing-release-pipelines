@@ -1,0 +1,93 @@
+# Looks into installers without running them, asks PowerShell for exit codes, tries the newest Inno Setup, and lets one ask for a restart.
+name: try desktop extras
+on:
+  push:
+    branches: [try/desktop-tools]
+    paths: [hosted/desktop_tools/looking.py, hosted/desktop_tools/waiting.ps1, hosted/desktop_tools/make_two.py, hosted/desktop_tools/restarts.py,
+            .github/workflows/try-desktop-extras.yml]
+permissions:
+  contents: read
+concurrency:
+  group: try-desktop-extras
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+defaults:
+  run:
+    working-directory: hosted/desktop_tools
+jobs:
+  looking:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+      - run: "python -m pip install --quiet --no-deps --only-binary=:all: -r app/requirements.txt"
+      - name: Two unpackers
+        shell: pwsh
+        run: |
+          choco install innoextract --yes --no-progress --limit-output
+          $commit = 'aa211ee002394ce74dcffa2c35aac22454deaf06'
+          Invoke-WebRequest "https://raw.githubusercontent.com/jrathlev/InnoUnpacker-Windows-GUI/$commit/innounp-2/bin/innounp-2.zip" -OutFile innounp.zip
+          if ((Get-FileHash innounp.zip).Hash -ne 'D987918FA192BD05C775492BE3F49B73CBA526D74102C6BF7D81839C6CA445FA') { throw 'not the file that we looked at' }
+          Expand-Archive innounp.zip innounp
+      - run: python looking.py innounp
+  waiting:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {tool: inno, switches: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART}
+          - {tool: nsis, switches: /S}
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python make_two.py ${{ matrix.tool }} two
+      - run: ./waiting.ps1 "$PWD\two\good.exe" "$PWD\two\bad.exe" '${{ matrix.switches }}'
+        shell: pwsh
+      - run: ./waiting.ps1 "$PWD\two\good.exe" "$PWD\two\bad.exe" '${{ matrix.switches }}'
+        shell: powershell
+  newest-inno:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Inno Setup 7.1.1 from its makers' releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download is-7_1_1 --repo jrsoftware/issrc --pattern 'innosetup-*.exe' --dir inno7
+          Get-ChildItem inno7 | ForEach-Object {
+            "$($_.Name) $((Get-FileHash $_).Hash)"
+            $signature = Get-AuthenticodeSignature $_
+            "$($signature.Status) $($signature.SignerCertificate.Subject)"
+          }
+          $setup = Get-ChildItem inno7/*.exe | Where-Object Name -NotMatch 'arm64' | Select-Object -Last 1
+          "installing $($setup.Name)"
+          $done = Start-Process $setup.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS /DIR=C:\Inno7' -Wait -PassThru
+          "exit code $($done.ExitCode)"
+          "ISCC=C:\Inno7\ISCC.exe" >> $env:GITHUB_ENV
+      - run: python try_inno.py
+      - run: python kill_installers.py inno 40
+        if: always()
+      - run: python try_careful.py Beside
+        if: always()
+  restart:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python restarts.py

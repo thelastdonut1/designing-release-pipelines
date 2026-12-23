@@ -2,7 +2,7 @@
 
     python try_compilers.py
 """
-import os, platform, shutil, subprocess, sys, time
+import os, platform, shutil, stat, subprocess, sys, time
 from pathlib import Path
 from where_they_differ import differences
 
@@ -34,6 +34,14 @@ def compiler_setup() -> str:
 
 
 VCVARS = compiler_setup()
+
+
+def remove(folder: Path):
+    """Git writes its files read-only, and Windows doesn't delete those."""
+    for path in folder.rglob("*"):
+        if path.is_file():
+            path.chmod(stat.S_IWRITE)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def cl(options: str, linker: str = ""):
@@ -88,7 +96,7 @@ if __name__ == "__main__":
             made = []
             for person in people:
                 folder = LAB / person / "larkspur"
-                shutil.rmtree(folder, ignore_errors=True)
+                remove(folder)
                 folder.mkdir(parents=True)
                 made.append({path.name: path.read_bytes() for path in build(folder)})
                 time.sleep(2.1)

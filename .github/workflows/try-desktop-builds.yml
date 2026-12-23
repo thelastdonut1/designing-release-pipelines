@@ -4,7 +4,7 @@ on:
   push:
     branches: [try/desktop-tools]
     paths: [hosted/desktop_tools/app/**, hosted/desktop_tools/try_pyinstaller.py, hosted/desktop_tools/inside_pyinstaller.py,
-            hosted/desktop_tools/try_compilers.py, hosted/desktop_tools/where_they_differ.py, .github/workflows/try-desktop-builds.yml]
+            hosted/desktop_tools/try_compilers.py, hosted/desktop_tools/where_they_differ.py, hosted/desktop_tools/exe_version.py, .github/workflows/try-desktop-builds.yml]
 permissions:
   contents: read
 concurrency:
@@ -47,6 +47,8 @@ jobs:
       - run: python try_pyinstaller.py kill .
         if: always() && matrix.name != 'second'
       - run: python try_pyinstaller.py inside .
+        if: always() && matrix.name != 'second'
+      - run: python try_pyinstaller.py path .
         if: always() && matrix.name != 'second'
   compare:
     needs: pyinstaller

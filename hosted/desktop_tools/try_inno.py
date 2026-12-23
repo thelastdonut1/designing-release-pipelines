@@ -7,12 +7,12 @@ Every line that begins with "as expected" or "SURPRISE" was compared with an ans
 import os, platform, re, shutil, subprocess, sys, time, winreg
 from pathlib import Path
 from answers import check, look, surprises, title
-from inno import APP_ID, COMPILER, SILENT, log_of, setup, silently
-from larkspur import DIARY, HOME, LAB, build, clean, compile_only, files_there, machine, product_version, records, says, shortcuts, version_record
+from inno import APP_ID, SILENT, compiler_version, log_of, setup, silently
+from larkspur import DIARY, HOME, LAB, build, clean, compile_only, files_there, machine, records, says, shortcuts, version_record
 from processes import Locked, Running, close, press, run
 
 LAB.mkdir(exist_ok=True)
-print(platform.platform(), "| Inno Setup", product_version(COMPILER))
+print(platform.platform(), "|", compiler_version())
 
 NEW = "2.4.1: engine.dll help.txt larkspur.exe settings.ini theme.txt"
 WHOLE = {"2.4.0": "2.4.0: engine.dll help.txt larkspur.exe legacy.txt settings.ini | record 2.4.0 | larkspur 2.4.0 with engine 2.4.0 | shortcut yes, value yes",
@@ -91,16 +91,16 @@ for text, line, expected in (("a program that the installer starts fails", 'File
 
 
 def by_hand(installer, arguments, when) -> object:
-    """A person closes the installer's window. when(running) says that the moment has come."""
-    running, end = Running(f'"{installer}" {arguments}'), time.time() + 60
+    """A person closes the installer's window once, and says yes. when() says that the moment has come."""
+    running, end, closed = Running(f'"{installer}" {arguments}'), time.time() + 60, False
     while running.wait(0.2) is None and time.time() < end:
         for window, kind, caption, inside in running.windows():
-            buttons = {text.replace("&", ""): control for control, text in inside}
-            if "Exit Setup" in caption or "Yes" in buttons:
-                print("            on the screen:", caption, "|", " / ".join(text for _, text in inside))
+            if "Exit Setup" in caption:
+                print("            on the screen:", caption, "|", " / ".join(" ".join(text.split()) for _, text in inside))
                 press(window, 6)                               # "Yes"
-            elif kind == "TWizardForm" and when(running):
+            elif kind == "TWizardForm" and not closed and when():
                 close(window)
+                closed = True
         time.sleep(0.3)
     code = running.wait(5)
     if code is None:
@@ -109,12 +109,13 @@ def by_hand(installer, arguments, when) -> object:
 
 
 fresh()
-check("a person cancels before the work begins", (2, WHOLE["2.4.0"]), (by_hand(p241, "/SP-", lambda r: True), machine()))
+check("a person cancels before the work begins", (2, WHOLE["2.4.0"]), (by_hand(p241, "/SP-", lambda: True), machine()))
 fresh()
 PAUSE = "[Code]\nprocedure Pause; var N: Integer; begin for N := 1 to 100 do begin Sleep(50); WizardForm.Update; end; end;"
 wait = setup("2.4.1", more=f"[Files]\nSource: \"{build('2.4.1')['help.txt']}\"; DestDir: \"{{app}}\"; DestName: \"late.txt\"; BeforeInstall: Pause\n{PAUSE}")
-result = by_hand(wait, "/SILENT /NORESTART", lambda r: (HOME / "theme.txt").exists())
-look("a person cancels while files are being copied (documented: 5)", (result, machine()))
+code = by_hand(wait, "/SILENT /NORESTART", lambda: (HOME / "theme.txt").exists())
+check("a person cancels while files are being copied", 5, code)
+look("  afterwards", machine())
 
 title("1f. A restart is needed")
 PENDING = r"SYSTEM\CurrentControlSet\Control\Session Manager"
@@ -137,12 +138,14 @@ def pending(forget=False) -> list:
 later = setup("2.4.1", flags_of={"help.txt": "restartreplace"})
 fresh()
 with Locked(HOME / "help.txt"):
-    check("a locked file with the flag restartreplace", 0, install(later))
-    look("  afterwards", machine())
-    look("  at the next restart", [f"{Path(a).name} -> {Path(b).name if b else '(deleted)'}" for a, b in pending()])
-    check("the same installer again, before the restart", 8, install(later))
-    quote(later, r"Message box|restart|completed", 6)
-    look("  its message", re.findall(r"Message box \(.*?\):\s*\n(.*)", log_of(later))[:2])
+    code = install(later)
+check("a locked file with the flag restartreplace", 0, code)
+look("  afterwards", machine())
+look("  at the next restart", [f"{Path(a).name} -> {Path(b).name if b else '(deleted)'}" for a, b in pending()])
+check("the same installer again, before the restart", 8, install(later))
+quote(later, r"essage box|restart|completed", 6)
+check("an installer of the next version, before the restart", 8, install(setup("2.4.2", flags_of={"help.txt": "restartreplace"})))
+check("the next version without that flag, before the restart", 8, install(setup("2.4.2")))
 pending(forget=True)
 fresh()
 with Locked(HOME / "help.txt"):

@@ -33,6 +33,14 @@ def setup(version: str, files: dict = None, *, flags="", flags_of={}, directives
     return folder / f"larkspur-{version}-setup.exe"
 
 
+def compiler_version() -> str:
+    """The compiler names its engine only while it works."""
+    empty = LAB / "version.iss"
+    empty.write_text("[Setup]\nAppName=x\nAppVersion=1\nDefaultDirName=x\nOutputDir=x\n")
+    said = subprocess.run([COMPILER, empty], capture_output=True, text=True, errors="replace").stdout
+    return next((line for line in said.splitlines() if "engine version" in line), said[:200])
+
+
 def silently(installer: Path, more="", silent=SILENT) -> str:
     """The command line. The log goes next to the installer, and a later run replaces it."""
     return f'"{installer}" {silent} /LOG="{installer.parent / "setup.log"}" {more}'.strip()

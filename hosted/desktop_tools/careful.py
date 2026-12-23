@@ -1,5 +1,5 @@
 """The two scripts larkspur.iss and larkspur.nsi, with the same handles for the tests as inno.py and nsis.py."""
-import itertools, shutil, subprocess
+import itertools, os, shutil, subprocess
 from pathlib import Path
 import inno, larkspur, nsis
 from larkspur import HOME, LAB, build, files_there, powershell
@@ -10,7 +10,7 @@ serial = itertools.count(1)
 
 def staged(version: str, files: dict) -> Path:
     """The files of one version in a folder, as a build would leave them."""
-    folder = LAB / "careful" / f"{next(serial):03}-{version}"
+    folder = LAB / "careful" / f"{os.getpid()}-{next(serial):03}-{version}"
     folder.mkdir(parents=True)
     for name, path in files.items():
         shutil.copy2(path, folder / name)
@@ -71,7 +71,7 @@ class Swap:
         made = compiled([nsis.COMPILER, "/V2", f"/DVERSION={version}", f"/DBUILT={built}", HERE / "larkspur.nsi"], HERE / f"larkspur-{version}-setup.exe")
         out = built.with_name(built.name + "-setup")
         out.mkdir()
-        return made.replace(out / made.name)
+        return Path(shutil.move(made, out / made.name))
 
     machine = staticmethod(larkspur.machine)
     says = staticmethod(larkspur.says)

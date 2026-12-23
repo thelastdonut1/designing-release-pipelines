@@ -31,6 +31,8 @@ jobs:
       - run: python try_inno.py
       - run: python kill_installers.py inno 40
         if: always()
+      - run: python kill_installers.py inno 40 first ignoreversion
+        if: always()
       - run: python try_careful.py Beside
         if: always()
       - run: python kill_installers.py careful.Beside 40
