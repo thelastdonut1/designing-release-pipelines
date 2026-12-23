@@ -3,6 +3,7 @@ name: try chapter 7
 on:
   push:
     branches: [try/ch07]
+    paths: [ch07/run_all.txt]
 permissions:
   contents: read
 concurrency:

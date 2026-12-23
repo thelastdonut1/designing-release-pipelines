@@ -37,7 +37,7 @@ KEPT = {"ALLUSERSPROFILE", "APPDATA", "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(
 
 def gate(expected, version, install, start, remove, stays=(), machine=DRIVE) -> list:
     """Every reason not to publish this installer, or an empty list."""
-    before = contents(machine)
+    before = settled(machine)
     problems = [f"here before we began: {path}" for path in sorted(expected)
                 if path in before]
     for command in install:                      # for an upgrade, the old versions first
@@ -177,5 +177,6 @@ if __name__ == "__main__":
         files = built(Path(sys.argv[2]), sys.argv[3].strip("/\\").replace("\\", "/"))
         Path(sys.argv[4]).write_text(json.dumps(files, indent=1), encoding="utf-8")
         print(f"{len(files)} files in {sys.argv[4]}")
+        sys.exit(not files)                    # an empty list means a wrong folder
     else:
         print(__doc__)
