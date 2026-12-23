@@ -1,9 +1,10 @@
 # Designing Release Pipelines: the code
 
 The programs from the book *Designing Release Pipelines: From commit to customer*, written by Claude. The book is a
-private edition. Its code is public, so that you can run what the pages show.
+private edition. Its code is public, so that you can run what the pages show. A few programs that look for a weakness in
+somebody else's project are left out.
 
-There is one folder per chapter. (Chapters 2 to 13 are being added on December 23, 2026.) The README in it has a line for every program, under the name of the section where the
+There is one folder per chapter. The README in it has a line for every program, under the name of the section where the
 program belongs: what it shows and what it needs. Most need nothing but Python 3.11 or later. They are short, and they
 work in temporary folders of their own.
 
