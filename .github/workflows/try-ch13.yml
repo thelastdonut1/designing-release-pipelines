@@ -1,0 +1,240 @@
+# A test version of the book's release workflow. Everything that differs from the book's file carries the word TEST.
+name: Try chapter 13's workflow
+run-name: Larkspur ${{ inputs.version }}${{ inputs.publish && ' ' || ' (dry run)' }}
+on:
+  push: # TEST: like a clock, a push has no form
+    branches: ["try/ch12-workflow"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release, such as 2.4.1
+        required: true
+      last_tag: # TEST
+        description: Pretend that the last release was this tag, two commits back
+        default: ""
+      stumble: # TEST
+        description: The signing fails in the first attempt
+        type: boolean
+        default: false
+      two_papers: # TEST
+        description: Two jobs have written down what they signed
+        type: boolean
+        default: false
+      publish:
+        description: Publish it. Otherwise this is a rehearsal
+        type: boolean
+        default: false
+  schedule:
+    - cron: "23 4 * * 1" # Mondays at 4:23, UTC
+
+permissions: {}
+cache-mode: none
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30 # GitHub's own limit is 360 (Chapter 13)
+    permissions:
+      contents: read
+    outputs:
+      unsigned: ${{ steps.unsigned.outputs.artifact-id }}
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the version that was typed with the source
+        run: |
+          declared="$(head -n 1 version.txt)"
+          VERSION="${VERSION:-$declared}" # a clock types nothing
+          [ "$VERSION" = "$declared" ] || { echo "The source says $declared"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not x.y.z"; exit 1; }
+      # TEST: no compiler
+      - run: pip install --require-hashes -r requirements.txt
+      - run: python build.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: unsigned
+        with:
+          name: unsigned
+          path: dist/
+          if-no-files-found: error
+
+  describe: # runs none of the code that it describes
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # to see whether the gate has a guard
+    steps:
+      - name: Stop if nobody would be asked
+        continue-on-error: true # TEST
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/release-gate" \
+            --jq '.protection_rules[].type' | grep -x required_reviewers
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # with all tags, to find the last release
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.unsigned }}
+          path: dist/
+      - if: inputs.last_tag # TEST
+        run: git tag "$LAST" HEAD~2
+        env:
+          LAST: ${{ inputs.last_tag }}
+      - name: Show what is waiting for a yes
+        env:
+          VERSION: ${{ inputs.version }}
+          PAGE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          last="$(git describe --tags --abbrev=0 --match 'v*' ||
+            git rev-list --max-parents=0 HEAD | tail -n 1)" # no tag yet: the first commit
+          {
+            echo "## Larkspur $VERSION, from $GITHUB_REF_NAME at ${GITHUB_SHA::7}"
+            echo "[Everything since $last]($PAGE/compare/$last...$GITHUB_SHA)"
+            echo '```text'
+            git diff --stat "$last" HEAD -- .github build.py requirements.txt
+            (cd dist && sha256sum -- *)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY" # TEST: the page can't be read from outside, the log can
+
+  approve: # TEST: no environment, so nobody is asked
+    needs: describe
+    runs-on: ubuntu-latest
+    # TEST: no environment: ${{ inputs.publish && 'release-gate' || 'signing-test' }}
+    steps:
+      - run: echo "Approved"
+
+  sign:
+    needs: [build, approve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # TEST: no environment: ${{ inputs.publish && 'signing' || 'signing-test' }}
+    outputs:
+      signed: ${{ steps.signed.outputs.artifact-id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.unsigned }}
+          path: dist/
+      - if: inputs.stumble && github.run_attempt == 1 # TEST
+        run: echo "The certificate has expired"; exit 1
+      - run: echo "publish is '$PUBLISH', so the environment would be $WOULD_BE" # TEST
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          WOULD_BE: ${{ inputs.publish && 'signing' || 'signing-test' }}
+      - run: | # TEST: this is what the signing action would do
+          for file in dist/*; do
+            echo "signed by nobody, this is a test" >> "$file"
+            echo "$(sha256sum "$file")  CN=Nobody" >> signatures.txt
+          done
+      - if: inputs.two_papers # TEST: with chapter 9's jobs there are two of them
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures-sign-program
+          path: signatures.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures-sign # who signed which bytes
+          path: signatures.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: signed
+        with:
+          name: signed
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish # a rehearsal ends here, and so does a run without a form
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # the job: longer than everything in it
+    concurrency:
+      group: larkspur-publish
+      queue: max # each release waits for its turn
+    # TEST: no environment: release
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.signed }}
+          path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: signatures-*
+          path: evidence/
+      - name: "TEST: an S3 server on this machine, in the place of Amazon"
+        run: |
+          curl -fsSLO https://github.com/versity/versitygw/releases/download/v1.12.0/versitygw_v1.12.0_Linux_x86_64.tar.gz
+          echo "15b44981a0e50e3c96eaa44c416b396a12122fe3f625e71f2db1c26cf36d508e  versitygw_v1.12.0_Linux_x86_64.tar.gz" | sha256sum -c
+          tar xzf versitygw_v1.12.0_Linux_x86_64.tar.gz -C "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/files" "$RUNNER_TEMP/versions"
+          nohup "$RUNNER_TEMP"/versitygw_*/versitygw -p 127.0.0.1:7070 -a madeup -s madeupsecret -r us-east-2 \
+            posix --versioning-dir "$RUNNER_TEMP/versions" "$RUNNER_TEMP/files" > "$RUNNER_TEMP/s3.log" 2>&1 &
+          export AWS_ACCESS_KEY_ID=madeup AWS_SECRET_ACCESS_KEY=madeupsecret AWS_DEFAULT_REGION=us-east-2
+          export AWS_ENDPOINT_URL_S3=http://127.0.0.1:7070
+          env | grep ^AWS_ >> "$GITHUB_ENV"
+          sleep 3
+          aws --version
+          for bucket in larkspur-releases larkspur-evidence; do
+            aws s3api create-bucket --bucket "$bucket" --object-lock-enabled-for-bucket \
+              --create-bucket-configuration LocationConstraint=us-east-2
+          done
+          echo "an older release" > old.txt
+          aws s3api put-object --bucket larkspur-releases --key releases/2.4.0/old.txt --body old.txt
+      - name: Publish
+        timeout-minutes: 40 # the step: a little shorter, so that the message names it
+        env:
+          TRIP: ${{ inputs.two_papers }} # TEST
+        run: | # each name once, then a look at what is stored (Chapter 4)
+          cd dist
+          [ "$TRIP" != "true" ] || { echo "The network is gone"; exit 1; } # TEST
+          for file in *; do
+            aws s3api put-object --bucket larkspur-releases --if-none-match "*" \
+              --key "releases/$VERSION/$file" --body "$file" || true
+          done
+          aws s3 cp "s3://larkspur-releases/releases/$VERSION/" ../stored/ --recursive
+          diff -r . ../stored
+      - run: | # the pointer moves last, and only to the newest version
+          newest="$(aws s3 ls s3://larkspur-releases/releases/ |
+            awk '{print $2}' | sort -V | tail -n 1)"
+          if [ "$newest" = "$VERSION/" ]; then
+            echo "{\"version\": \"$VERSION\"}" > latest.json
+            aws s3api put-object --bucket larkspur-releases --key latest.json \
+              --body latest.json --cache-control max-age=300
+          else
+            echo "latest.json stays as it is, because the newest release is $newest"
+          fi
+      - run: | # the papers go into a store of their own, in the same way (Chapter 10)
+          cd evidence
+          find * -type f | while read -r file; do
+            aws s3api put-object --bucket larkspur-evidence --if-none-match "*" \
+              --key "$VERSION/$GITHUB_RUN_ID/$file" --body "$file" || true
+          done
+          aws s3 cp "s3://larkspur-evidence/$VERSION/$GITHUB_RUN_ID/" ../filed/ --recursive
+          diff -r . ../filed
+      - name: Say what to do next
+        if: failure() || cancelled()
+        run: |
+          {
+            echo "Part of $VERSION may be public. Look from outside, as a customer would."
+            echo "Then press **Re-run failed jobs**, never **Re-run all jobs**."
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY" # TEST
+      - name: "TEST: the same again, as after a re-run, and what is stored now"
+        run: |
+          find dist evidence stored filed -type f | sort
+          aws s3api put-object --bucket larkspur-releases --if-none-match "*" \
+            --key "releases/$VERSION/$(cd dist && ls | head -n 1)" --body old.txt || echo "exit code $?"
+          aws s3 ls s3://larkspur-releases/ --recursive
+          aws s3 ls s3://larkspur-evidence/ --recursive
+          aws s3 cp s3://larkspur-releases/latest.json -
+

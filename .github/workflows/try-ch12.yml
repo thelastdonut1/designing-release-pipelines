@@ -1,4 +1,4 @@
-# A test version of ch12/after/larkspur.yml. Everything that differs from the book's file carries the word TEST.
+# A test version of the book's release workflow. Everything that differs from the book's file carries the word TEST.
 name: Try chapter 12's workflow
 run-name: Try chapter 12, version ${{ inputs.version || 'none' }}, last tag ${{ inputs.last_tag || 'none' }}
 on:
@@ -14,6 +14,10 @@ on:
         default: ""
       stumble: # TEST
         description: The signing fails in the first attempt
+        type: boolean
+        default: false
+      two_papers: # TEST
+        description: Two jobs have written down what they signed
         type: boolean
         default: false
 
@@ -97,6 +101,7 @@ jobs:
   approve: # TEST: no environment, so nobody is asked
     needs: describe
     runs-on: ubuntu-latest
+    # TEST: no environment: release-gate # somebody else reads that page and says yes
     steps:
       - run: echo "Approved"
 
@@ -104,7 +109,7 @@ jobs:
     needs: [build, approve]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # TEST: no environment
+    # TEST: no environment: signing # not `release`, so its identity can't be used to upload
     outputs:
       signed: ${{ steps.signed.outputs.artifact-id }}
     steps:
@@ -119,6 +124,11 @@ jobs:
             echo "signed by nobody, this is a test" >> "$file"
             echo "$(sha256sum "$file")  CN=Nobody" >> signatures.txt
           done
+      - if: inputs.two_papers # TEST: with chapter 9's jobs there are two of them
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures-sign-program
+          path: signatures.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signatures-sign # who signed which bytes
@@ -138,7 +148,7 @@ jobs:
     concurrency: # one release at a time, and none is dropped (Chapter 13)
       group: larkspur-publish
       queue: max
-    # TEST: no environment
+    # TEST: no environment: release
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -189,7 +199,7 @@ jobs:
           fi
       - run: | # the papers go into a store of their own, in the same way (Chapter 10)
           cd evidence
-          for file in */*; do
+          find * -type f | while read -r file; do
             aws s3api put-object --bucket larkspur-evidence --if-none-match "*" \
               --key "$VERSION/$GITHUB_RUN_ID/$file" --body "$file" || true
           done
