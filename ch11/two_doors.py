@@ -1,70 +1,79 @@
-"""Two ways into libwebp: a WebP file, and a TIFF file that holds WebP data.
+"""Try to get a picture into libwebp by two ways, with Larkspur's own Windows packages. Needs Windows, and archive/.
 
-    python two_doors.py path/to/a/TIFF/library/built/with/WebP/support
+    python make_old_release.py
+    python two_doors.py
 
-Needs Linux and Pillow 9.5.0. In Pillow's Windows package the TIFF library inside
-PIL/_imaging was built with WebP support. In the Linux package it was not. To see here
-what the Windows build does, name a TIFF library that has it, for example
-/lib/x86_64-linux-gnu/libtiff.so.6 on Debian or Ubuntu. It takes the place of Pillow's own
-in a temporary copy.
+holiday.png is a PNG file. renamed.png is a WebP file with another name. scan.png is a TIFF file that holds WebP data, renamed
+too. Each package is checked against its hash and unpacked, and then its own program opens the three with its own Pillow.
+A package runs only with the Python it was made for: 1.8.0 with 3.9, 2.0.0 with 3.10, all the others with 3.11.
+(two_doors_linux.py is the older test. It put a foreign TIFF library into Pillow's Linux package.)
 """
-import json, shutil, subprocess, sys, tempfile
+import hashlib, os, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 
-import PIL
-
-SITE = Path(PIL.__file__).parents[1]
-WAYS = [                                     # what we call it, files to delete, formats
-    ("2.2.0 as shipped", [], None),
-    ("without _webp", ["_webp*"], None),
-    ("without both readers", ["WebPImagePlugin.py", "TiffImagePlugin.py"], None),
-    ("formats=['PNG']", [], ["PNG"]),
+ARCHIVE = Path(__file__).parent / "archive"
+READERS = ["WebPImagePlugin.py", "TiffImagePlugin.py"]
+ROWS = [                                     # what we call it, the package, files to delete after unpacking
+    ("1.8.0", "1.8.0", []), ("1.8.0, both readers deleted", "1.8.0", READERS),
+    ("2.0.0", "2.0.0", []), ("2.0.0, both readers deleted", "2.0.0", READERS),
+    ("2.2.0", "2.2.0", []), ("2.2.1-rc1, without _webp", "2.2.1-rc1", []),
+    ("2.2.0, both readers deleted", "2.2.0", READERS), ("2.2.1, formats=['PNG']", "2.2.1", []),
+    ("2.4.0", "2.4.0", []), ("2.4.1", "2.4.1", []), ("2.4.2", "2.4.2", []),
 ]
+PICTURES = ["holiday.png", "renamed.png", "scan.png"]
 MAKE = """
-import sys; from PIL import Image
+import sys; sys.path.insert(0, sys.argv[1]); from PIL import Image
 picture = Image.new("RGB", (64, 48), "tomato")
-picture.save(sys.argv[1] + "/holiday.png", "PNG")
-picture.save(sys.argv[1] + "/renamed.png", "WEBP", lossless=True)
-picture.save(sys.argv[1] + "/scan.png", "TIFF", compression="webp")
-"""
-TRY = """
-import json, sys; from PIL import Image
-for file in "holiday.png", "renamed.png", "scan.png":
-    try:
-        picture = Image.open(sys.argv[1] + "/" + file, formats=json.loads(sys.argv[2]))
-        color = picture.convert("RGB").getpixel((9, 9))      # tomato, give or take
-        ok = all(abs(a - b) < 9 for a, b in zip(color, (255, 99, 71)))
-        print(picture.format if ok else "damaged")
-    except OSError:                          # Pillow's "cannot identify" is one of these
-        print("refused")
+picture.save("holiday.png", "PNG")
+picture.save("renamed.png", "WEBP", lossless=True)
+picture.save("scan.png", "TIFF", compression="webp")
 """
 
 
-def run(site, code, *args):
-    done = subprocess.run([sys.executable, "-W", "ignore", "-c", code, *map(str, args)],
-                          env={"PYTHONPATH": str(site)}, capture_output=True, text=True)
+def run(*args, cwd: Path) -> list[str]:
+    done = subprocess.run([sys.executable, "-W", "ignore", *map(str, args)], cwd=cwd, capture_output=True, text=True)
     if done.returncode:
         raise SystemExit(done.stderr)
-    return done.stdout.split()
+    return done.stdout.splitlines()
 
 
-def copy_of_pillow(folder, delete=()):
-    shutil.copytree(SITE / "PIL", folder / "PIL", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(SITE / "Pillow.libs", folder / "Pillow.libs")
-    ours, = (folder / "Pillow.libs").glob("libtiff*")
-    shutil.copy(sys.argv[1], ours)
-    for pattern in delete:
-        for file in (folder / "PIL").glob(pattern):
-            file.unlink()
-    return folder
+def unpack(version: str, folder: Path) -> Path:
+    package = ARCHIVE / f"larkspur-{version}-win-x64.zip"
+    sums = dict(reversed(line.split("  ")) for line in (ARCHIVE / "SHA256SUMS").read_text().splitlines())
+    if hashlib.sha256(package.read_bytes()).hexdigest() != sums[package.name]:
+        raise SystemExit(f"{package.name} isn't the file on the list")
+    with zipfile.ZipFile(package) as z:
+        z.extractall(folder)
+    return folder / "larkspur"
 
 
-with tempfile.TemporaryDirectory() as temp:
-    pictures = Path(temp) / "pictures"
-    pictures.mkdir()
-    run(copy_of_pillow(Path(temp) / "whole"), MAKE, pictures)
-    print(f"{'':22}{'holiday.png':13}{'renamed.png':13}scan.png")
-    for number, (label, delete, formats) in enumerate(WAYS):
-        site = copy_of_pillow(Path(temp) / str(number), delete)
-        got = run(site, TRY, pictures, json.dumps(formats))
-        print(f"{label:22}{got[0]:13}{got[1]:13}{got[2]}")
+def fits(version: str) -> bool:
+    tag = f".cp{sys.version_info.major}{sys.version_info.minor}-win_amd64.pyd"
+    with zipfile.ZipFile(ARCHIVE / f"larkspur-{version}-win-x64.zip") as z:
+        return any(name.endswith(tag) for name in z.namelist())
+
+
+def shown(answer: str) -> str:
+    """The format, if the picture came out in the right color, give or take."""
+    kind, *color = answer.split()
+    right = not color or all(abs(int(a) - b) < 9 for a, b in zip(color, (255, 99, 71)))
+    return kind if right else "damaged"
+
+
+if __name__ == "__main__":
+    if os.name != "nt":
+        raise SystemExit(print("These are Windows packages. Nothing was tried."))
+    rows = [r for r in ROWS if fits(r[1])]
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp).resolve()
+        (temp / "pictures").mkdir()
+        run("-c", MAKE, unpack(rows[0][1], temp / "maker") / "lib", cwd=temp / "pictures")
+        print(f"{'':30}{PICTURES[0]:13}{PICTURES[1]:13}{PICTURES[2]}")
+        for number, (label, version, delete) in enumerate(rows):
+            home = unpack(version, temp / str(number))
+            for name in delete:
+                (home / "lib" / "PIL" / name).unlink()
+            about, *answers = run(home / "larkspur.py", *PICTURES, cwd=temp / "pictures")
+            if str(home) not in about:
+                raise SystemExit(f"not the package's own Pillow: {about}")
+            print(f"{label:30}" + "".join(f"{shown(a):13}" for a in answers).rstrip())

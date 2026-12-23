@@ -1,46 +1,64 @@
-"""The parts list: take what the generator saw, then add what it could not see.
+"""The parts list of a Python program: take what the generator saw, then add what it could not see.
 
-    python parts.py SITE_PACKAGES GENERATED.cdx.json PRODUCT.zip extra-parts.json OUT.cdx.json
+    pip install cyclonedx-bom
+    cyclonedx-py environment .venv -o generated.cdx.json
+    python parts.py .venv/lib/python3.13/site-packages generated.cdx.json larkspur-2.4.1-linux-x64.zip \\
+        extra-parts.json larkspur-2.4.1-linux-x64.cdx.json --maker Larkspur --version 2.4.1
+
+On Windows the first argument is .venv\\Lib\\site-packages. extra-parts.json is the file that you keep by hand: a list like
+the one in product/, or [] to begin with. Two things are added to what the generator found: the lists that wheels carry
+about themselves, and your file. complete() works for any program. gate() and unclaimed() know how Larkspur's zip is laid
+out, so adapt those two.
 """
-import hashlib, json, sys, uuid, zipfile
+import argparse, hashlib, json, re, uuid, zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 KEEP = ("type", "name", "version", "purl", "scope", "hashes", "licenses", "author")
 
 
+def plain(name: str) -> str:
+    """Zope.Interface, zope_interface and zope-interface are one package."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def lists_inside(site: Path, package: str) -> list:
-    """Parts lists a wheel carries about itself, in <name>-<version>.dist-info/sboms/ (PEP 770)."""
+    """The parts that a wheel says it contains (PEP 770)."""
     found = []
-    for file in sorted(site.glob(f"{package.replace('-', '_')}-*.dist-info/sboms/*.json")):
-        for part in json.loads(file.read_text())["components"]:
-            if part["name"].lower() != package:
-                found.append({k: part[k] for k in KEEP if k in part})
-    return found
+    for file in sorted(site.glob("*.dist-info/sboms/*.json")):
+        if plain(file.parts[-3].split("-")[0]) != plain(package):
+            continue
+        inside = json.loads(file.read_text(encoding="utf-8"))
+        if "components" not in inside:               # an SPDX list, for example
+            raise SystemExit(f"{file}: not CycloneDX, so add its parts by hand")
+        found += [p for p in walk(inside["components"])
+                  if plain(p["name"]) != plain(package)]
+    return [{k: p[k] for k in KEEP if k in p} for p in found]
 
 
-def complete(site: Path, generated: dict, product: Path, extra: list) -> dict:
+def complete(site: Path, generated: dict, product: Path, extra: list, maker: str = "Larkspur", version: str = "") -> dict:
+    short, version = product.name.split("-")[0], version or product.name.split("-")[1]
     parts = [p for p in generated["components"] if p["name"] != "pip"]            # pip isn't in the product
     for p in parts:
         inside = lists_inside(site, p["name"])
         if inside:
             p["components"] = [{**q, "bom-ref": f"{p['bom-ref']}/{i}"} for i, q in enumerate(inside)]
     for e in extra:                                                               # kept by hand, in the source tree
-        where = [{"name": "larkspur:file", "value": f} for f in e.get("files", {})]
+        where = [{"name": f"{short}:file", "value": f} for f in e.get("files", {})]
         parts.append({"type": "library", "bom-ref": e["purl"], "name": e["name"], "version": e["version"],
-                      "purl": e["purl"], "properties": [{"name": "larkspur:how", "value": e["how"]}, *where]})
-    root = {"type": "application", "bom-ref": "larkspur", "name": product.name, "version": product.name.split("-")[1],
+                      "purl": e["purl"], "properties": [{"name": f"{short}:how", "value": e["how"]}, *where]})
+    root = {"type": "application", "bom-ref": short, "name": product.name, "version": version,
             "hashes": [{"alg": "SHA-256", "content": hashlib.sha256(product.read_bytes()).hexdigest()}]}
     return {
         "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
         "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "serialNumber": f"urn:uuid:{uuid.uuid4()}",
         "metadata": {"timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                      "lifecycles": [{"phase": "build"}], "tools": generated["metadata"]["tools"],
-                     "manufacturer": {"name": "Larkspur"}, "component": root},
+                     "manufacturer": {"name": maker}, "component": root},
         "components": parts,
-        "dependencies": [{"ref": "larkspur", "dependsOn": [p["bom-ref"] for p in parts]},
+        "dependencies": [{"ref": short, "dependsOn": [p["bom-ref"] for p in parts]},
                          *(d for d in generated["dependencies"] if not d["ref"].startswith("pip=="))],
-        "compositions": [{"aggregate": "incomplete", "assemblies": ["larkspur"]}],
+        "compositions": [{"aggregate": "incomplete", "assemblies": [short]}],
     }
 
 
@@ -75,7 +93,13 @@ def gate(product: Path, sbom: dict, inside: set, last: int) -> list:
 
 
 if __name__ == "__main__":
-    site, generated, product, extra, out = map(Path, sys.argv[1:])
-    sbom = complete(site, json.loads(generated.read_text()), product, json.loads(extra.read_text()))
-    out.write_text(json.dumps(sbom, indent=1))
-    print(f"{out.name}: {sum(1 for _ in walk(sbom['components']))} parts")
+    ask = argparse.ArgumentParser(description="Complete a generated parts list. See the top of this file.")
+    for name in ("site", "generated", "product", "extra", "out"):
+        ask.add_argument(name, type=Path)
+    ask.add_argument("--maker", required=True, help="who makes the program and this list")
+    ask.add_argument("--version", required=True)
+    a = ask.parse_args()
+    sbom = complete(a.site, json.loads(a.generated.read_text(encoding="utf-8")), a.product,
+                    json.loads(a.extra.read_text(encoding="utf-8")), a.maker, a.version)
+    a.out.write_text(json.dumps(sbom, indent=1), encoding="utf-8")
+    print(f"{a.out.name}: {sum(1 for _ in walk(sbom['components']))} parts, {len(sbom['components'])} at the top level")

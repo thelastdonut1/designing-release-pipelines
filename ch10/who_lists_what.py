@@ -34,7 +34,7 @@ lock = json.loads(subprocess.run([tool, "requirements", make_release.PRODUCT / "
                                  capture_output=True, text=True, check=True).stdout)
 installed = load(OUT / "generated.cdx.json")
 wheels = {"components": [p for w in ("cryptography", "pillow") for p in parts.lists_inside(site, w)]}
-views = {"lock file": lock, "installed": installed, "wheels": wheels}
+views = {"lockfile": lock, "installed": installed, "wheels": wheels}
 if (OUT / "blint.cdx.json").exists():
     views["binaries"] = load(OUT / "blint.cdx.json")
 views["ours"] = load(next((OUT / "release").glob("*.cdx.json")))

@@ -28,6 +28,14 @@ def add_file(folder):
     (folder / "notes.txt").write_text("trust me")
 
 
+def never_scanned(folder):
+    """The scan step was skipped, and everything else was sealed properly."""
+    (folder / "scan.json").unlink()
+    facts = json.loads((folder / bundle.LIST).read_text())["predicate"]
+    roles = {n: role for n, role in facts.pop("roles").items() if role != "scan"}
+    bundle.seal(folder, roles, facts, make_release.signing_key())
+
+
 def edit_and_update(folder):
     """An attacker removes OpenSSL from the parts list and corrects the hash in our list. No key, though."""
     sbom = json.loads((folder / SBOM).read_text())
@@ -56,12 +64,13 @@ CASES = [
     ("one bit of release.json", flip(bundle.LIST)),
     ("scan report deleted", delete_scan),
     ("a file added", add_file),
+    ("never scanned, sealed", never_scanned),
     ("OpenSSL removed, list corrected", edit_and_update),
     ("parts list of attempt 1, sealed", leftover_sbom),
 ]
 
 if __name__ == "__main__":
-    print(f"{'':33}{'signature':10}{'files':26}about another file")
+    print(f"{'':32}{'signature':10}{'files':21}about another file")
     for what, damage in CASES:
         with tempfile.TemporaryDirectory() as d:
             folder = Path(shutil.copytree(OUT / "release", Path(d) / "release"))
@@ -69,7 +78,7 @@ if __name__ == "__main__":
             wrong = bundle.check(folder, PUBLIC)
         files = "; ".join(wrong["files"]).replace(PRODUCT, "product").replace(SBOM, "parts list")
         if wrong["signature"]:
-            print(f"{what:33}{'BAD':10}{'not read':26}not read")
+            print(f"{what:32}{'BAD':10}{'not read':21}not read")
         else:
-            others = ", ".join(w.split()[0] for w in wrong["agreement"])
-            print(f"{what:33}{'ok':10}{files or 'ok':26}{others or 'none'}")
+            others = ", ".join(w.removesuffix(" describes another file") for w in wrong["agreement"])
+            print(f"{what:32}{'ok':10}{files or 'ok':21}{others or 'none'}")

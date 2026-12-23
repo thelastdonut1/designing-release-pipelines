@@ -8,13 +8,14 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 - `two_builds.py`: one commit, two people, a second apart: builds it twice and closes one leak at a time. Needs gcc, or another compiler with `--cc`.
 - `pack.py`: chapter 1's zip function, and the same function with the machine taken out of it.
 - `toolchains.py`: one tiny program, built twice by every toolchain that is installed. Skips the others.
+- `repeatable.py`: runs a build command so that the clock, Python's random hashes and the PATH can't change the result.
 - `named.py`: what a build puts into a package without being asked. Needs npm and the network.
 
 **What the differences were hiding**
 
 - `noise.py`: can you see a real change among accidental ones? Needs gcc.
 
-**What a clean machine leaves in**
+**What a new machine brings along**
 
 - `forgotten.py`: a dependency that is on nobody's list passes every test at home. Linux, gcc and binutils.
 - `needs.py`: what a Linux program asks of the machine it runs on. Needs binutils.
@@ -39,7 +40,8 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 **How far to go**
 
-- `build_twice.py`: builds anything twice under different conditions and says what leaked. Give it a folder and a command.
+- `build_twice.py`: builds anything twice under different conditions and says what leaked. Give it a folder, an output and a command.
+- `windows_build.yml`: the least that a release build of a Python program for Windows needs, as a workflow to copy.
 
 **What else comes out of a build**
 

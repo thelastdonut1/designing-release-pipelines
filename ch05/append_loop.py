@@ -1,46 +1,76 @@
-"""Read a list, append a line, write it back with If-Match, start over on any error. One reply is lost.
+"""The usual loop for a list in a bucket: read it, add a line, write it back if nobody has changed it, and
+start over on any error. One reply is lost on the way. Then the same loop, looking for its own line first.
 
-Usage: python append_loop.py      (needs pip install awscli in the same environment)
+Usage: python append_loop.py      (standard library only; the bucket is a small server in this program)
 """
-import hashlib, os, shutil, subprocess, sysconfig, tempfile, threading, json
+import hashlib, http.client, socket, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-class B(BaseHTTPRequestHandler):
-    protocol_version="HTTP/1.1"; data=b"old-line\n"; lose=True; log=[]
-    def tag(self): return '"'+hashlib.md5(B.data).hexdigest()+'"'
+
+
+class Bucket(BaseHTTPRequestHandler):
+    """One file. A PUT replaces it only if the ETag in `If-Match` is still the file's own."""
+    protocol_version = "HTTP/1.1"
+    data, lose_a_reply, log = b"", False, []
+
+    def etag(self):
+        return '"' + hashlib.md5(Bucket.data).hexdigest() + '"'
+
+    def answer(self, status, body=b""):
+        Bucket.log.append(f"{self.command} {status}")
+        self.send_response(status)
+        self.send_header("ETag", self.etag())
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
-        B.log.append("GET 200"); self.send_response(200); self.send_header("ETag",self.tag()); self.send_header("Content-Length",str(len(B.data))); self.end_headers(); self.wfile.write(B.data)
+        self.answer(200, Bucket.data)
+
     def do_PUT(self):
-        body=self.read()
-        if self.headers.get("If-Match") and self.headers["If-Match"].strip('"')!=self.tag().strip('"'):
-            B.log.append("PUT 412"); m=b"<Error><Code>PreconditionFailed</Code><Message>x</Message></Error>"
-            self.send_response(412); self.send_header("Content-Length",str(len(m))); self.end_headers(); self.wfile.write(m); return
-        B.data=body
-        if B.lose:
-            B.lose=False; B.log.append("PUT 200 (reply lost)"); self.close_connection=True; self.connection.shutdown(2); return
-        B.log.append("PUT 200"); self.send_response(200); self.send_header("ETag",self.tag()); self.send_header("Content-Length","0"); self.end_headers()
-    def read(self):
-        if self.headers.get("Transfer-Encoding"):
-            out=b""
-            while True:
-                size=int(self.rfile.readline().split(b";")[0],16)
-                if not size:
-                    while self.rfile.readline().strip(): pass
-                    return out
-                out+=self.rfile.read(size); self.rfile.readline()
-        return self.rfile.read(int(self.headers.get("Content-Length") or 0))
-    def log_message(self,*a): pass
-s=ThreadingHTTPServer(("127.0.0.1",0),B); threading.Thread(target=s.serve_forever,daemon=True).start()
-env={**os.environ,"AWS_ACCESS_KEY_ID":"t","AWS_SECRET_ACCESS_KEY":"t","AWS_DEFAULT_REGION":"us-east-1","NO_PROXY":"127.0.0.1","AWS_REQUEST_CHECKSUM_CALCULATION":"when_required","AWS_EC2_METADATA_DISABLED":"true"}
-aws=[shutil.which("aws",path=sysconfig.get_path("scripts")),"--endpoint-url",f"http://127.0.0.1:{s.server_port}","s3api"]
-def attempt():
-    with tempfile.TemporaryDirectory() as d:
-        f=os.path.join(d,"m")
-        g=subprocess.run(aws+["get-object","--bucket","b","--key","manifests.txt",f],env=env,capture_output=True,text=True)
-        etag=json.loads(g.stdout)["ETag"]
-        open(f,"ab").write(b"new-line\n")
-        p=subprocess.run(aws+["put-object","--body",f,"--bucket","b","--key","manifests.txt","--if-match",etag],env=env,capture_output=True,text=True)
-        return p.returncode, p.stderr.strip()[-160:]
-for n in range(1,5):
-    r=attempt(); print("attempt",n,r)
-    if r[0]==0: break
-print(B.log); print(B.data.decode())
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.headers["If-Match"] != self.etag():
+            return self.answer(412)
+        Bucket.data = body
+        if Bucket.lose_a_reply:
+            Bucket.lose_a_reply = False
+            Bucket.log.append("PUT 200 (reply lost)")
+            self.close_connection = True
+            return self.connection.shutdown(socket.SHUT_RDWR)
+        self.answer(200)
+
+    def log_message(self, *args):
+        pass
+
+
+def request(port, method, body=None, **headers):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        connection.request(method, "/versions.txt", body, headers)
+        reply = connection.getresponse()
+        return reply.status, reply.headers["ETag"], reply.read()
+    finally:
+        connection.close()
+
+
+def append(port, line, look_first):
+    for _ in range(5):
+        try:
+            _, etag, text = request(port, "GET")
+            if look_first and line in text.splitlines(keepends=True):
+                return                                  # an earlier attempt of ours got through
+            status, _, _ = request(port, "PUT", text + line, **{"If-Match": etag})
+            if status == 200:
+                return
+        except (OSError, http.client.HTTPException):
+            pass                                        # no answer: start over
+    raise SystemExit("gave up after 5 attempts")
+
+
+if __name__ == "__main__":
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Bucket)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for title, look_first in (("the usual loop", False), ("looks for its line first", True)):
+        Bucket.data, Bucket.lose_a_reply, Bucket.log = b"2.4.0\n", True, []
+        append(server.server_port, b"2.4.1\n", look_first)
+        print(f"{title:25} {', '.join(Bucket.log)}")
+        print(f"{'in the list':25} {', '.join(Bucket.data.decode().split())}")

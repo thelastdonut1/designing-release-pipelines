@@ -18,10 +18,13 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 - `moved_tag.py`: names an action by tag and by commit, then moves the tags. Needs Git.
 
-**What a linter can see**
+**The same release, repaired**
 
-- `lint.py`: one line per finding: `python lint.py before/larkspur.yml after/larkspur.yml`. Needs `zizmor`.
 - `after/larkspur.yml`: the same pipeline at the end of the chapter, to read. It uses made-up actions and accounts.
+- `lint.py`: one line per finding: `python lint.py before/larkspur.yml after/larkspur.yml`. Needs `zizmor`.
+- `try_steps.py`: runs three steps of after/larkspur.yml here, in a made-up repository. Needs Git and bash.
+- `settings.py`: writes down the settings that guard a release, as they are today: `python settings.py owner/repository`. Needs `gh`, signed in.
+- `try_settings.py`: what settings.py writes about a made-up repository.
 
 **Clean source, valid signature**
 
@@ -33,9 +36,5 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 - `watch.py`: compares what customers can download with what was approved.
 - `who_published.py`: asks the Python package index who published each release: `python who_published.py urllib3 6`. Needs the network.
 - `tag_list.py`: keep your own list of a repository's tags, and see which one has moved since yesterday. Needs Git.
-
-**Set-up, and files that other programs use**
-
-- `settings.py`: writes down the settings that guard a release, as they are today: `python settings.py owner/repository`. Needs `gh`, signed in.
 
 The commands with arguments, in an order that works, are in `run.json`.

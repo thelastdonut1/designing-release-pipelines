@@ -26,13 +26,24 @@ def seconds_to_wait(failures: int, retry_after: str | None = None) -> float:
     return wait
 
 
+def named(code: int) -> str:
+    """The code with its usual name. The server's own words stay out of our messages, because anybody may have written them."""
+    return f"{code} {http.client.responses.get(code, 'is not a code we know')}"
+
+
 def look(url: str, failures: int) -> tuple[bytes | None, str, int, float]:
     """Ask once. Returns the reply, what went wrong, failures in a row, seconds until the next look."""
     retry_after = None
     try:
-        return fetch(url, limit=16_384), "", 0, seconds_to_wait(0)
+        if data := fetch(url, limit=16_384):
+            return data, "", 0, seconds_to_wait(0)
+        trouble = "an empty reply"
     except urllib.error.HTTPError as error:              # it answered, with a no
-        trouble, retry_after = f"{error.code} {error.reason}", error.headers.get("Retry-After")
-    except (OSError, ValueError, http.client.HTTPException) as error:     # no proper answer, or nonsense
+        trouble, retry_after = named(error.code), error.headers.get("Retry-After")
+    except OSError as error:                             # no answer, or a proxy said no
         trouble = str(getattr(error, "reason", error))
+        if refused := re.match("Tunnel connection failed: ([0-9]{3})", trouble):
+            trouble = named(int(refused[1]))
+    except (ValueError, http.client.HTTPException):      # nonsense
+        trouble = "not a proper answer"
     return None, trouble, failures + 1, seconds_to_wait(failures + 1, retry_after)

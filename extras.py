@@ -126,9 +126,59 @@ def _():
     every = fetch(f"{GH}/v2.89.0/gh_2.89.0_checksums.txt").read_text().splitlines()
     short = [l for l in every if l.split()[1] in names]
     (T / "short.txt").write_text("\n".join(short) + "\n")
-    lab("ch05", "outside.py", f"{GH}/v2.89.0", T / "short.txt", "https://github.com/cli/cli/releases/tag/v2.89.0", "v2.89.0", label="ch05/outside.py (two files)")
+    lab("ch05", "outside.py", f"{GH}/v2.89.0", T / "short.txt", "--newest", "https://github.com/cli/cli/releases/latest", "--version", "v2.89.0", label="ch05/outside.py (two files)")
     (T / "never.txt").write_text("\n".join(short) + "\n" + "0" * 64 + "  gh_2.89.0_linux_riscv64.tar.gz\n")
     lab("ch05", "outside.py", f"{GH}/v2.89.0", T / "never.txt", expected=1, label="ch05/outside.py (and one that was never built)")
+
+
+    lab("ch05", "unreleased.py", "https://github.com/cli/cli", "gh_{version}_checksums.txt", "--tags", "3")
+
+
+if sys.platform == "linux":
+    @part("ch04/the recipe")
+    def _():
+        import hashlib
+        packed = fetch("https://github.com/versity/versitygw/releases/download/v1.12.0/versitygw_v1.12.0_Linux_x86_64.tar.gz")
+        assert hashlib.sha256(packed.read_bytes()).hexdigest() == "15b44981a0e50e3c96eaa44c416b396a12122fe3f625e71f2db1c26cf36d508e"
+        with tarfile.open(packed) as archive: archive.extractall(T / "gateway", filter="data")
+        gateway = next((T / "gateway").rglob("versitygw_*/versitygw"))
+        lab("ch04", "try_recipe.py", gateway)
+        lab("ch04", "try_recipe.py", gateway, "setup/release.yml")
+
+    @part("ch05/a repository for dnf")
+    def _():
+        lab("ch05", "dnf_repository.py", *[fetch(f"{GH}/v{v}/gh_{v}_linux_amd64.rpm") for v in ("2.88.0", "2.89.0")])
+
+
+@part("ch04/the rules, simulated")
+def _():
+    subprocess.run([shutil.which("npm"), "install", "--prefix", copy("ch04"), "--no-save", "--no-audit", "--no-fund", "--silent", "@cloud-copilot/iam-simulate@0.1.173"], check=True)
+    show("ch04/rules.mjs", ["node", "rules.mjs"], copy("ch04"))
+
+
+@part("ch07/packed with PyInstaller")
+def _():
+    show("ch07/pyinstaller larkspur.py", [sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "ERROR", "--distpath", T / "packed", "larkspur.py"], copy("ch07") / "setup_exe")
+    program = next(p for p in (T / "packed" / "larkspur").iterdir() if p.stem == "larkspur" and p.suffix in ("", ".exe"))
+    lab("ch07", "inside_pyinstaller.py", program)
+    lab("ch03", "toolchains.py", label="ch03/toolchains.py (with PyInstaller)")
+
+
+@part("ch08/tufup")
+def _():
+    subprocess.run([sys.executable, "-m", "venv", T / "tufup"], check=True)
+    python = T / "tufup" / ("Scripts/python.exe" if WIN else "bin/python")
+    subprocess.run([python, "-m", "pip", "install", "-q", "--disable-pip-version-check", "tufup==0.10.0"], check=True)
+    lab("ch08", "tufup_slots.py", python=python)
+
+
+if not WIN:
+    @part("appE/uploads")
+    def _():
+        away = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if Path(p) != SCRIPTS)      # version 1 of aws lies there
+        copy("ch12")
+        lab("appE", "try_uploads.py", env={"PATH": away})
+        lab("appE", "try_pointer.py", "../ch12/after/larkspur.yml", env={"PATH": away})
 
 
 @part("ch06/schedule")
@@ -176,7 +226,8 @@ def _():
     git("-C", "minisign", "checkout", "-q", "FETCH_HEAD")
     show("ch09/zig build minisign", [sys.executable, "-m", "ziglang", "build", "--release=small", *([] if MAC else ["-Dwithout-libsodium"])], T / "minisign")
     program = next(p for p in (T / "minisign" / "zig-out" / "bin").iterdir() if p.stem == "minisign" and p.suffix in ("", ".exe"))
-    lab("ch09", "renamed.py", program); lab("ch09", "signed_list.py", program)
+    lab("ch09", "renamed.py", program); lab("ch09", "signed_list.py", program); lab("ch09", "spare_key.py", program)
+    if not WIN: lab("ch09", "list_by_hand.py", program)
 
 
 @part("ch10/evidence")

@@ -17,6 +17,7 @@ ALL = LOST + ("bad gateway", "hangs", "late")
 def ours(github, folder):
     server = serve(github)
     github.base = f"http://127.0.0.1:{server.server_port}"
+    github.tags["v2.4.1"] = "a" * 40        # the tag that started the run
     files = {p.name: p for p in sorted(Path(folder).glob("larkspur-*"))}
     try:
         publish(Repo(github.base, "larkspur/larkspur", "dummy", patience=0.5), "v2.4.1", files,

@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 OURS, SOMEBODY = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
 PUBLIC = OURS.public_key()                               # built into every copy of Larkspur
 TODAY, DAY = datetime(2026, 3, 3, 9, 0), timedelta(days=1)
+BUILT = datetime(2026, 2, 20)                            # when this copy was made, built in as well
 
 
 class Refused(Exception):
@@ -27,9 +28,11 @@ def check(state, body: bytes, signature: bytes, now: datetime, by_hand=False) ->
         raise Refused(f"this is for {manifest['for']}")
     if manifest["security"] < state["floor"]:
         raise Refused(f"security {manifest['security']}, the floor is {state['floor']}")
-    if not by_hand:                                      # a person may overrule these two
+    if not by_hand:                                      # a person may overrule these three
         if manifest["number"] < state["seen"]:
             raise Refused(f"manifest {manifest['number']} is older than {state['seen']}")
+        if now < BUILT:                                  # before this copy was made
+            raise Refused(f"this computer's clock says {now:%Y-%m-%d}")
         if now > datetime.fromisoformat(manifest["expires"]):
             raise Refused(f"expired on {manifest['expires'][:10]}")
     state["seen"] = max(state["seen"], manifest["number"])

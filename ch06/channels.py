@@ -26,6 +26,7 @@ def write_beside(path, data):
     handle, name = tempfile.mkstemp(dir=path.parent)
     with os.fdopen(handle, "wb") as f:
         f.write(data)
+    os.chmod(name, 0o644)                                  # mkstemp closes it to everybody else, web servers too
     return Path(name)
 
 
@@ -38,11 +39,11 @@ def create(path, data):
 
 
 def patiently(action, *args):
-    """Windows won't replace a file that somebody has open, or open one that is being replaced. That passes."""
+    """On Windows, a file that is open or being replaced can be refused for a moment, or not be there. That passes."""
     for _ in range(500):
         try:
             return action(*args)
-        except PermissionError:
+        except (PermissionError, FileNotFoundError):
             time.sleep(0.01)
     return action(*args)
 

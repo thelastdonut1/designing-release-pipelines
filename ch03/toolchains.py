@@ -1,8 +1,9 @@
 """The same tiny program, built twice in two folders a few seconds apart, by whatever is installed here.
 
-For each tool: do the two outputs match with its ordinary settings, and with one setting changed?
+For each tool: do the two outputs match with its ordinary settings, and with one setting changed? The linkers of Windows
+and macOS write more into a program than the one on Linux, so there some tools need another setting or a second one.
 """
-import hashlib, os, re, shutil, subprocess, sys, tempfile, time
+import hashlib, importlib.util, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 SOURCE_TIME = "1700000000"
@@ -21,6 +22,7 @@ FILES = {
                                                    'edition = "2021"\n[dependencies]\nbytes = "=1.7.1"\n',
     "Larkspur.java": JAVA, "package.json": '{"name": "larkspur", "version": "2.4.1"}\n', "index.js": "1;\n",
     "pyproject.toml": PYPROJECT, "larkspur/__init__.py": "\n",
+    "packed/larkspur.py": "import json, zipfile\nprint('larkspur')\n",
 }
 
 
@@ -61,14 +63,24 @@ def cargo(d, **env):
     return d / "target" / "release" / ("larkspur.exe" if os.name == "nt" else "larkspur")
 
 
-def cargo_lib(d, remap=False):
+def cargo_lib(d, remap=False, more=""):
     """One library from crates.io. Each person has their own Cargo folder, as people do. Needs the network."""
     home = d / "cargo-home"
     run(d / "lib", "cargo", "fetch", "--quiet", CARGO_HOME=str(home))
     flags = " ".join(f"--remap-path-prefix={r}{os.sep}=registry/" for r in (home / "registry" / "src").iterdir())
-    return cargo(d / "lib", CARGO_HOME=str(home), RUSTFLAGS=flags if remap else "")
+    return cargo(d / "lib", CARGO_HOME=str(home), RUSTFLAGS=flags + more if remap else "")
 
 
+def pyinstaller(d, kind, **env):
+    """The program with Python around it. For --onedir the answer covers every file in the folder."""
+    run(d / "packed", sys.executable, "-m", "PyInstaller", kind, "--clean", "--noconfirm", "--log-level", "ERROR", "larkspur.py", **env)
+    made = [p for p in sorted((d / "packed" / "dist").rglob("*"), key=Path.as_posix) if p.is_file()]
+    every = d / "every_file.txt"
+    every.write_text("".join(f"{p.name} {hashlib.sha256(p.read_bytes()).hexdigest()}\n" for p in made))
+    return every
+
+
+FIXED = {"SOURCE_DATE_EPOCH": SOURCE_TIME, "PYTHONHASHSEED": "1"}
 CASES = [
     ("gcc", "gcc -O2", cc("gcc"), None, None),
     ("gcc", "gcc -O2 -g", cc("gcc", "-g"), "-ffile-prefix-map", cc("gcc", "-g", "-ffile-prefix-map={d}=.")),
@@ -79,7 +91,28 @@ CASES = [
     ("jar", "jar --create", jar, "--date", lambda d: jar(d, "--date=2023-11-14T22:13:20Z")),
     ("pip", "pip wheel (setuptools)", wheel, "SOURCE_DATE_EPOCH", lambda d: wheel(d, SOURCE_DATE_EPOCH=SOURCE_TIME)),
     ("npm", "npm pack", npm, None, None),
+    ("PyInstaller", "pyinstaller, one folder", lambda d: pyinstaller(d, "--onedir"), "two variables", lambda d: pyinstaller(d, "--onedir", **FIXED)),
+    ("PyInstaller", "pyinstaller, one file", lambda d: pyinstaller(d, "--onefile"), "two variables", lambda d: pyinstaller(d, "--onefile", **FIXED)),
 ]
+
+
+def mac(name):
+    """There the program holds the names and times of its object files, and in a single command those names are random."""
+    def build(d):
+        run(d, name, "-O2", "-g", f"-ffile-prefix-map={d}=.", "-c", "main.c", "-o", "main.o")
+        run(d, name, "main.o", "-o", "c.out", f"-Wl,-oso_prefix,{d}/", "-Wl,-reproducible")
+        return d / "c.out"
+    return build
+
+
+MAP, NO_TIME, BREPRO = "-ffile-prefix-map={d}=.", "-Wl,--no-insert-timestamp", "-Clink-arg=/Brepro"
+ELSEWHERE = {"win32": {                       # a Windows program has the time in its header, unless the linker is told
+    "gcc -O2": ("--no-insert-timestamp", cc("gcc", NO_TIME)),
+    "gcc -O2 -g": ("that and -ffile-prefix-map", cc("gcc", "-g", MAP, NO_TIME)),
+    "clang -O2 -g": ("the map, /Brepro and /pdbaltpath", cc("clang", "-g", MAP, "-Wl,/Brepro", "-Wl,/pdbaltpath:c.pdb")),
+    "cargo build --release": ("/Brepro", lambda d: cargo(d, RUSTFLAGS=BREPRO)),
+    "  ... plus one library": ("--remap-path-prefix and /Brepro", lambda d: cargo_lib(d, True, " " + BREPRO)),
+}, "darwin": {name + " -O2 -g": ("the map, -oso_prefix and -reproducible", mac(name)) for name in ("gcc", "clang")}}
 
 
 def twice(home: Path, build) -> bool:
@@ -97,12 +130,14 @@ def twice(home: Path, build) -> bool:
 
 if __name__ == "__main__":
     word = {True: "same", False: "different"}
-    with tempfile.TemporaryDirectory() as t:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        home = Path(t).resolve()              # on a Mac the temporary folder is reached through a link
         for exe, label, plain, setting, fixed in CASES:
-            if not shutil.which(exe):
+            setting, fixed = ELSEWHERE.get(sys.platform, {}).get(label, (setting, fixed))
+            if not (importlib.util.find_spec(exe) if exe == "PyInstaller" else shutil.which(exe)):
                 print(f"{label:<26}not installed here")
                 continue
-            line = f"{label:<26}{word[twice(Path(t), plain)]:<12}"
+            line = f"{label:<26}{word[twice(home, plain)]:<12}"
             if fixed:
-                line += f"{'with ' + setting:<26}{word[twice(Path(t), fixed)]}"
+                line += f"{'with ' + setting:<25} {word[twice(home, fixed)]}"
             print(line.rstrip(), flush=True)

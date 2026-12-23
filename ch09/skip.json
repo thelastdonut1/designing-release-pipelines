@@ -10,5 +10,7 @@
   "signed_tag.py": {"needs": ["gpg"]},
   "stamp_list.py": {"needs": ["openssl"]},
   "appended_data.py": "needs a signed Windows installer, see its first lines",
-  "which_branch.py": {"needs": ["gh"]}
+  "which_branch.py": {"needs": ["gh"]},
+  "spare_key.py": {"needs": ["minisign"]},
+  "list_by_hand.py": {"Windows": "Linux and macOS only", "needs": ["minisign"]}
 }

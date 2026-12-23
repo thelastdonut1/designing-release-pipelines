@@ -32,6 +32,7 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 - `renamed.py`: signs an old installer, renames it, verifies it again. Needs minisign.
 - `signed_list.py`: one signature for a whole release. Needs minisign 2.0.1.
+- `list_by_hand.py`: the same, typed the way a person would type it. Needs minisign; Linux and macOS.
 - `stamp_list.py`: a timestamp authority made up on the spot. Needs the `openssl` program.
 - `signed_tag.py`: signed Git tags, and what `verify-tag` doesn't compare. Needs Git and GnuPG.
 - `npm_line.py`: npm signs one line of text per package version. Needs `cryptography`.
@@ -55,14 +56,19 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 **Sign first, hash last**
 
 - `larkspur.yml`: a signing pipeline for GitHub Actions, to read. It uses made-up actions and accounts.
-- `signing_check/`: its last check, run against eight cases: `pwsh -NoProfile -File signing_check/cases.ps1`. Needs PowerShell 7.
+- `signing_check/`: its two PowerShell steps, run against eleven cases: `pwsh -NoProfile -File signing_check/cases.ps1`. Needs PowerShell 7.
 
 **When a key is lost, stolen or out of date**
 
 - `two_keys.py`: what installed copies do when your signing key is lost or stolen. Needs `cryptography`.
+- `spare_key.py`: once a year: does the spare key still work, and does the program believe it? Needs minisign.
 
 **Set-up, and files that other programs use**
 
 - `get_data.py`: fetches what the next four programs read. Needs the network and `sigstore`.
+
+**Not in this folder**
+
+- `data/unmerged/trusted_root.jsonl` and most of `data/` are made by `get_data.py`.
 
 The commands with arguments, in an order that works, are in `run.json`.

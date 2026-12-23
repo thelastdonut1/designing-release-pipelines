@@ -5,10 +5,11 @@ boto3
 conan
 cryptography
 cyclonedx-bom
-moto[server,s3]
+moto[server,s3,iam,sts]
 packaging
 pip-audit
 pytest
+pyyaml
 sigstore
 tuf
 zizmor==1.33.1
