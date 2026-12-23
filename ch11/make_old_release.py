@@ -79,4 +79,4 @@ if __name__ == "__main__":
             out = ARCHIVE / f"larkspur-{version}-win-x64.zip"
             sums.append(f"{pack(out, files)}  {out.name}")
             print(sums[-1])
-    (ARCHIVE / "SHA256SUMS").write_text("\n".join(sums) + "\n", newline="\n")
+    (ARCHIVE / "SHA256SUMS").write_bytes(("\n".join(sums) + "\n").encode())
