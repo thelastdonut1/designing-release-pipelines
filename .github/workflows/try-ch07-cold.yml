@@ -13,38 +13,13 @@ env:
   PYTHONUTF8: "1"
   PYTHONUNBUFFERED: "1"
 jobs:
-  watch:
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [1, 2, 3]
-    runs-on: windows-2022
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: What still changes by itself in the first two containers of a machine
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory C:\watch | Out-Null
-          Copy-Item ch07\gate.py, ch07\cold_start\watch_start.py C:\watch
-          $python = Split-Path (Get-Command python).Source
-          foreach ($seconds in 600, 240) {
-            "`n== a container, watched for $seconds seconds"
-            $began = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000
-            docker run --rm -v "${python}:C:\python:ro" -v "C:\watch:C:\work:ro" -w C:\work `
-              mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -B watch_start.py $seconds $began
-            "exit code $LASTEXITCODE"
-          }
-          exit 0
-  gate:
+  printed: # the first container of a machine, and the command that the chapter prints
     strategy:
       fail-fast: false
       matrix:
         machine: [1, 2, 3, 4, 5]
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +29,7 @@ jobs:
         run: |
           python -m pip install --quiet --disable-pip-version-check pyinstaller==6.22.3
           $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
-          foreach ($folder in 'old', 'release', 'nosy', 'meddling', 'task', 'without') {
+          foreach ($folder in 'old', 'release', 'nosy', 'meddling', 'task') {
             New-Item -ItemType Directory C:\$folder | Out-Null
             Copy-Item ch07\gate.py, ch07\larkspur.iss, ch07\setup_exe\*, ch07\cold_start\* C:\$folder
           }
@@ -73,17 +48,59 @@ jobs:
             python nosy.py
             ISCC /Q /O. /DVersion=2.4.1 /DBuilt=C:\release\dist\larkspur "$folder.iss"
           }
-          Set-Location C:\without
-          python nosy.py
-          Move-Item -Force gate_without.py gate.py
-          Copy-Item C:\release\built.json, C:\release\*-setup.exe .
-          Get-ChildItem C:\release, C:\nosy, C:\meddling, C:\task, C:\without -Filter *-setup.exe | ForEach-Object { "$($_.FullName) $($_.Length)" }
-      - name: The first container of this machine, a good installer, and Windows has time to finish its start
+          Get-ChildItem C:\release, C:\nosy, C:\meddling, C:\task -Filter *-setup.exe | ForEach-Object { "$($_.FullName) $($_.Length)" }
+      - name: The gate in the first container, as printed
+        shell: pwsh
+        run: |
+          Set-Location C:\release
+          $python = Split-Path (Get-Command python).Source
+          docker run --rm -v "${python}:C:\python:ro" -v "${PWD}:C:\work:ro" -w C:\work `
+              mcr.microsoft.com/windows/servercore:ltsc2022 `
+              C:\python\python.exe -B gate_larkspur.py 2.4.1 larkspur-2.4.0-setup.exe
+          "exit code $LASTEXITCODE"
+          exit 0
+  slow: # as if the installation took ten minutes, so that Windows gets to its own chores
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build two good installers, and three that write into Windows' folders
+        shell: pwsh
+        run: |
+          python -m pip install --quiet --disable-pip-version-check pyinstaller==6.22.3
+          $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          foreach ($folder in 'old', 'release', 'nosy', 'meddling', 'task') {
+            New-Item -ItemType Directory C:\$folder | Out-Null
+            Copy-Item ch07\gate.py, ch07\larkspur.iss, ch07\setup_exe\*, ch07\cold_start\* C:\$folder
+          }
+          Set-Location C:\old
+          (Get-Content larkspur.py) -replace '2\.4\.1', '2.4.0' -replace '^import sys$', 'import sqlite3, sys' | Set-Content larkspur.py
+          python -m PyInstaller --noconfirm --clean --log-level ERROR --windowed larkspur.py
+          ISCC /Q /O. /DVersion=2.4.0 /DBuilt=dist\larkspur larkspur.iss
+          Copy-Item larkspur-2.4.0-setup.exe C:\release
+          Set-Location C:\release
+          python -m PyInstaller --noconfirm --clean --log-level ERROR --windowed larkspur.py
+          python gate.py list dist/larkspur "Program Files/Larkspur/2.4.1" built.json
+          ISCC /Q /O. /DVersion=2.4.1 /DBuilt=dist\larkspur larkspur.iss
+          foreach ($folder in 'nosy', 'meddling', 'task') {
+            Set-Location C:\$folder
+            Copy-Item C:\release\built.json .
+            python nosy.py
+            ISCC /Q /O. /DVersion=2.4.1 /DBuilt=C:\release\dist\larkspur "$folder.iss"
+          }
+          Get-ChildItem C:\release, C:\nosy, C:\meddling, C:\task -Filter *-setup.exe | ForEach-Object { "$($_.FullName) $($_.Length)" }
+      - name: The first container, ten minutes
         shell: pwsh
         run: |
           $python = Split-Path (Get-Command python).Source
           docker run --rm -v "${python}:C:\python:ro" -v "C:\release:C:\work:ro" -w C:\work `
-            mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -B timed.py 240 gate_larkspur.py 2.4.1 larkspur-2.4.0-setup.exe
+            mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -B timed.py 600 gate_larkspur.py 2.4.1 larkspur-2.4.0-setup.exe
           "exit code $LASTEXITCODE"
           exit 0
       - name: Installers that have to be refused, and the good one again
@@ -97,11 +114,37 @@ jobs:
             "exit code $LASTEXITCODE"
           }
           exit 0
-      - name: The same four minutes without the new names in SKIP
+      - name: Four minutes in a later container
         shell: pwsh
         run: |
           $python = Split-Path (Get-Command python).Source
-          docker run --rm -v "${python}:C:\python:ro" -v "C:\without:C:\work:ro" -w C:\work `
+          docker run --rm -v "${python}:C:\python:ro" -v "C:\release:C:\work:ro" -w C:\work `
             mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -B timed.py 240 gate_larkspur.py 2.4.1 larkspur-2.4.0-setup.exe
           "exit code $LASTEXITCODE"
+          exit 0
+  watch: # the reader's own command for finding out what a machine does by itself
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Ten minutes with the gate's list, and six without the names that it has got now
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory C:\watch | Out-Null
+          Copy-Item ch07\gate.py, ch07\larkspur.iss, ch07\cold_start\nosy.py C:\watch
+          Set-Location C:\watch
+          python nosy.py
+          $python = Split-Path (Get-Command python).Source
+          foreach ($run in @(@('gate.py', 600), @('gate_without.py', 360))) {
+            "`n== python $($run[0]) watch $($run[1])"
+            docker run --rm -v "${python}:C:\python:ro" -v "C:\watch:C:\work:ro" -w C:\work `
+              mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -u -B $run[0] watch $run[1]
+            "exit code $LASTEXITCODE"
+          }
           exit 0
