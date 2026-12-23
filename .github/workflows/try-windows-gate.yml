@@ -38,4 +38,4 @@ jobs:
             C:\python\python.exe -B C:\gate\gate_windows.py runtimes noise try
       - name: On the hosted machine
         if: always()
-        run: python gate_windows.py runtimes noise try
+        run: python gate_windows.py runtimes noise two

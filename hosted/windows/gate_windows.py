@@ -3,6 +3,7 @@
     python gate_windows.py build                makes the packages (needs the C compiler of Visual Studio on the path)
     python gate_windows.py noise                what changes on this machine while nothing of ours happens
     python gate_windows.py try                  runs the gate on each package
+    python gate_windows.py two                  only on two of them, for a machine whose drive takes minutes to list
 
 gate() itself is the function from gate.py, unchanged. Only the two helpers that depend on the system are replaced here.
 Run "try" inside a Windows container to see the packages on a machine that has nothing but Windows:
@@ -26,7 +27,7 @@ WINDOWS_ITSELF = ("Windows/Installer/", "Windows/System32/config/", "Windows/Sys
                   "Windows/System32/spp/", "Windows/ServiceProfiles/", "Windows/ServiceState/", "Windows/Prefetch/", "Windows/Logs/",
                   "Windows/Temp/", "Windows/SoftwareDistribution/", "Windows/appcompat/", "Windows/bootstat.dat", "Windows/servicing/",
                   "Windows/WindowsUpdate.log", "ProgramData/Microsoft/", "ProgramData/regid.", "ProgramData/USOShared/", "Config.Msi/",
-                  "System Volume Information/", "larkspur-lab/")
+                  "System Volume Information/", "Windows/WinSxS/", "larkspur-lab/")
 everything = True                                            # with False, leave out the folders above
 
 
@@ -44,9 +45,11 @@ def contents(machine: Path) -> dict:
             info, name = entry.stat(follow_symlinks=False), entry.path[start:].replace("\\", "/")
             if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
                 continue
+            if not everything and (name + "/").startswith(WINDOWS_ITSELF):
+                continue
             if entry.is_dir(follow_symlinks=False):
                 folders.append(entry.path)
-            elif everything or not name.startswith(WINDOWS_ITSELF):
+            else:
                 found[name] = (hashlib.sha256(Path(entry.path).read_bytes()).hexdigest() if name.startswith(OURS)
                                else f"{info.st_size} {info.st_mtime_ns}")
     return found
@@ -133,7 +136,7 @@ def grouped(paths) -> str:
 
 def noise():
     began = time.monotonic()
-    before = contents(Path("C:\\"))
+    before = contents(Path("C:\\"))                          # everything is still True here
     print(f"{len(before):,} files and entries on this machine, listed in {time.monotonic() - began:.0f} s")
     time.sleep(20)
     after = contents(Path("C:\\"))
@@ -175,6 +178,16 @@ def try_packages():
     run(["msiexec", "/x", packages["candidate"][0], "/qn", "/norestart"])
 
 
+def two():
+    """The release, and the package that needs a library which this machine may happen to have."""
+    global everything
+    packages, everything = json.loads(LIST.read_text()), False
+    for name in ("the release", "a library that only we have"):
+        began = time.monotonic()
+        report(name, try_package(*packages[name]))
+        print(f"{'':30}({time.monotonic() - began:.0f} s)", flush=True)
+
+
 def runtimes():
     """Which parts of Microsoft's C and C++ runtime are already here, and does a program that needs them start?"""
     system = Path(os.environ["SystemRoot"], "System32")
@@ -188,5 +201,5 @@ def runtimes():
 
 if __name__ == "__main__":
     for command in sys.argv[1:] or ["try"]:
-        {"build": build, "noise": noise, "try": try_packages, "runtimes": runtimes}[command]()
+        {"build": build, "noise": noise, "try": try_packages, "two": two, "runtimes": runtimes}[command]()
         sys.stdout.flush()
