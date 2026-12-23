@@ -68,6 +68,15 @@ if beside:
     look("left", tool.left_over())
     check("the same one again", (0, START["2.4.1"], []), (install(p241), tool.says(), tool.left_over()))
 
+    title("Beside: a step after the switch fails, an entry in the registry that nobody may write")
+    forbidden = '\n[Registry]\nRoot: HKLM; Subkey: "SECURITY\\Larkspur"; ValueType: string; ValueName: "x"; ValueData: "nobody may write here"\n'
+    fresh()
+    check("an upgrade: 2.4.0 starts from the menu again", (5, START["2.4.0"], "2.4.0", []),
+          (install(tool.setup("2.4.1", more=forbidden)), tool.says(), records()[0][2], tool.left_over()))
+    check("the next run", (0, START["2.4.1"], []), (install(p241), tool.says(), tool.left_over()))
+    clean()
+    check("a first installation: nothing is left", (5, {}, [], []), (install(tool.setup("2.4.0", more=forbidden)), files_there(), records(), shortcuts()))
+
     title("Beside: a folder of tools, with other things in it")
     tools = LAB / "tools"
     clean()

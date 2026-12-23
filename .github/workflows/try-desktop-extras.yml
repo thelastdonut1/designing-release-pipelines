@@ -6,7 +6,7 @@ on:
     paths: [hosted/desktop_tools/looking.py, hosted/desktop_tools/waiting.ps1, hosted/desktop_tools/make_two.py, hosted/desktop_tools/restarts.py,
             hosted/desktop_tools/kill_installer.py, hosted/desktop_tools/try_kill_installer.py, hosted/desktop_tools/pending.py,
             hosted/desktop_tools/larkspur.*, hosted/desktop_tools/repeatable.py, hosted/desktop_tools/try_repeatable.py,
-            hosted/desktop_tools/gaps.py, hosted/desktop_tools/try_careful.py, hosted/desktop_tools/kill_installers.py,
+            hosted/desktop_tools/gaps.py, hosted/desktop_tools/try_careful.py, hosted/desktop_tools/kill_installers.py, hosted/desktop_tools/scheduled.ps1,
             .github/workflows/try-desktop-extras.yml]
 permissions:
   contents: read
@@ -125,6 +125,22 @@ jobs:
         with:
           persist-credentials: false
       - run: python pending.py
+  scheduled:
+    if: contains(github.event.head_commit.message, 'scheduler')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./scheduled.ps1
+        shell: pwsh
+      - run: ./scheduled.ps1
+        shell: powershell
   repeatable:
     if: contains(github.event.head_commit.message, 'repeatable')
     strategy:

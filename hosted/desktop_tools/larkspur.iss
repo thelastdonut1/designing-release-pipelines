@@ -40,16 +40,19 @@ Name: "{autoprograms}\Larkspur.new"; Filename: "{app}\{#Version}\larkspur.exe"; 
 
 [Code]
 var
-  Switched: Boolean;
+  Switched, Finished: Boolean;
 
 function MoveFileEx(Old, New: String; Flags: Cardinal): Boolean;
   external 'MoveFileExW@kernel32.dll stdcall';
 
-{ From here on the new version is the one that starts. Somebody may be reading the old shortcut, so try for five seconds. }
+{ From here on the new version is the one that starts. This comes before the entry in Windows' list of programs: if somebody kills
+  the installation in between, the list still says the old version, and the new one is offered again.
+  Somebody may be reading the old shortcut, so try for five seconds. }
 procedure Switch;
 var
   Tries: Integer;
 begin
+  CopyFile(ExpandConstant('{autoprograms}\Larkspur.lnk'), ExpandConstant('{tmp}\Larkspur.lnk'), False);
   for Tries := 1 to 20 do
     if not Switched then
     begin
@@ -57,6 +60,15 @@ begin
       if not Switched then
         Sleep(250);
     end;
+end;
+
+{ A step after the switch has failed, such as an entry in the registry, and Setup has taken the new files away again.
+  Put the old shortcut back, or take the new one away if there was none. }
+procedure DeinitializeSetup;
+begin
+  if Switched and not Finished then
+    if not CopyFile(ExpandConstant('{tmp}\Larkspur.lnk'), ExpandConstant('{autoprograms}\Larkspur.lnk'), False) then
+      DeleteFile(ExpandConstant('{autoprograms}\Larkspur.lnk'));
 end;
 
 function GetCustomSetupExitCode: Integer;
@@ -91,7 +103,9 @@ var
   Folder, Removed: String;
   Number: Int64;
 begin
-  if (CurStep <> ssPostInstall) or not Switched then
+  if CurStep = ssPostInstall then
+    Finished := True;
+  if not (Finished and Switched) then
     Exit;
   Removed := ExpandConstant('{app}\{#Id}.removed');
   DelTree(Removed, True, True, True);                 { from an installation that was killed here }

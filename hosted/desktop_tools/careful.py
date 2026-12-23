@@ -31,10 +31,11 @@ class Beside:
     silently = staticmethod(inno.silently)
 
     @staticmethod
-    def setup(version, files=None, **_):
+    def setup(version, files=None, more="", **_):
         built = staged(version, files or build(version))
-        out = built.with_name(built.name + "-setup")
-        return compiled([inno.COMPILER, "/Q", f"/DVersion={version}", f"/DBuilt={built}", f"/O{out}", HERE / "larkspur.iss"], out / f"larkspur-{version}-setup.exe")
+        out, script = built.with_name(built.name + "-setup"), built.with_name(built.name + ".iss")
+        script.write_text((HERE / "larkspur.iss").read_text() + more)
+        return compiled([inno.COMPILER, "/Q", f"/DVersion={version}", f"/DBuilt={built}", f"/O{out}", script], out / f"larkspur-{version}-setup.exe")
 
     @staticmethod
     def current():
