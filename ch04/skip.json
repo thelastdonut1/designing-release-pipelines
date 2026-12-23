@@ -1,0 +1,10 @@
+{
+  "bucket_open.py": "a server that runs until it is stopped, try_open.py uses it",
+  "folder.py": {"Windows": "the permission test needs Linux or macOS"},
+  "registry_delete.py": "run_registry.py runs it",
+  "registry_more.py": "run_registry.py runs it",
+  "registry_push.py": "run_registry.py runs it",
+  "registry_resolve.py": "run_registry.py runs it",
+  "run_registry.py": "needs a registry program, see the README",
+  "tiny_bucket.py": "a server that runs until it is stopped, try_history.py uses it"
+}

@@ -1,0 +1,5 @@
+version: 0.1
+log: {level: error, accesslog: {disabled: true}}
+storage:
+  filesystem: {rootdirectory: registry-data}
+http: {addr: "127.0.0.1:46217"}
