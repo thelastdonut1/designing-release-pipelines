@@ -20,4 +20,4 @@ file is a copy of one of Windows' own, unchanged, and it isn't on the list of fi
 
 The jobs themselves have never run: that needs a signing account. `../larkspur.yml` is Chapter 12's `after/larkspur.yml` with three jobs
 in the place of `sign`. zizmor 1.33.1 has nothing to report (nine suppressed notes about job names and concurrency), and actionlint 1.7.12
-knows two of its keys not yet, `cache-mode` and `queue`.
+doesn't know two of its keys, `cache-mode` and `queue`, and one label, `ubuntu-26.04`.
