@@ -33,13 +33,17 @@ jobs:
         run: |
           python -m pip install --quiet --disable-pip-version-check pyinstaller==6.22.3
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          Copy-Item larkspur.py keep.py
-          # 2.4.0 used a library that 2.4.1 no longer has
-          (Get-Content keep.py) -replace '2\.4\.1', '2.4.0' -replace '^import sys$', 'import sqlite3, sys' | Set-Content larkspur.py
-          python -m PyInstaller --noconfirm --log-level WARN --windowed larkspur.py
+          python stale_build.py
+          # 2.4.0, in a folder of its own, used a library that 2.4.1 no longer has
+          New-Item -ItemType Directory old | Out-Null
+          Copy-Item larkspur.iss old
+          (Get-Content larkspur.py) -replace '2\.4\.1', '2.4.0' -replace '^import sys$', 'import sqlite3, sys' | Set-Content old\larkspur.py
+          Push-Location old
+          python -m PyInstaller --noconfirm --clean --log-level ERROR --windowed larkspur.py
           & $iscc /Q /DVersion=2.4.0 larkspur.iss
-          Copy-Item keep.py larkspur.py; Remove-Item keep.py
-          python -m PyInstaller --noconfirm --log-level WARN --windowed larkspur.py
+          Pop-Location
+          Copy-Item old\larkspur-2.4.0-setup.exe .
+          python -m PyInstaller --noconfirm --clean --log-level ERROR --windowed larkspur.py
           python ..\gate.py list dist\larkspur "Program Files/Larkspur" built.json
           & $iscc /Q /DVersion=2.4.1 larkspur.iss
           # the same without the lines that delete the old libraries

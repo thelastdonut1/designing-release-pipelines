@@ -26,7 +26,7 @@ SKIP = (                                       # the system's own books and logs
     "Windows/System32/config/", "Windows/System32/spp/", "Windows/System32/sru/", "Windows/System32/wbem/",
     "Windows/System32/wdi/", "Windows/System32/winevt/", "Windows/Temp/", "Windows/WinSxS/", "Windows/WindowsUpdate.log",
     "Windows/appcompat/", "Windows/bootstat.dat", "Windows/servicing/", "~/AppData/Local/Microsoft/",
-    "~/AppData/Local/Temp/", "~/NTUSER.DAT", "~/ntuser.dat",
+    "~/AppData/Local/Temp/", "~/NTUSER.DAT", "~/ntuser.dat", r"[HKLM] SOFTWARE\Classes\Installer",
     "dev/", "etc/ld.so.cache", "proc/", "run/", "sys/", "tmp/", "usr/lib/sysimage/", "var/cache/", "var/lib/apt/",
     "var/lib/dpkg/", "var/lib/rpm/", "var/log/", "var/tmp/", "~/.cache/")
 KEPT = {"ALLUSERSPROFILE", "APPDATA", "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "COMPUTERNAME", "COMSPEC",
@@ -109,7 +109,8 @@ def contents(machine: Path = DRIVE) -> dict:
             elif stat.S_ISREG(info.st_mode):
                 found[name] = info.st_size, info.st_mtime_ns
     for name, count in Counter(registry() if WINDOWS and machine == DRIVE else ()).items():
-        found.update({name + " (again)" * n: "" for n in range(count)})
+        if not name.startswith(SKIP):
+            found.update({name + " (again)" * n: "" for n in range(count)})
     return found
 
 

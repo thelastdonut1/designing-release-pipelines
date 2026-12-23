@@ -5,7 +5,7 @@ who may change a program's files afterwards, and what a log keeps.
 """
 import ctypes, os, secrets, subprocess, time
 from pathlib import Path
-from larkspur import DIARY, HOME, LAB, clean, machine, package, path_entries, records, say_version
+from larkspur import DIARY, HOME, LAB, clean, compile_program, machine, package, path_entries, records, say_version
 
 TRY = Path(r"C:\try")
 FAMILY_FOLDER = "Larkspur for me"
@@ -71,6 +71,46 @@ for line in (TRY / "upgrade.log").read_text(encoding="utf-16", errors="replace")
         print("   log:", line.split("]: ")[-1].split("]:")[-1][:200])
 subprocess.run(["taskkill", "/F", "/IM", "larkspur.exe"], capture_output=True)
 
+title("The same with an Inno Setup installer")
+clean()
+compiler = Path(os.environ["ProgramFiles(x86)"], r"Inno Setup 6\ISCC.exe")
+if compiler.exists():
+    setups = {}
+    for version in ("2.4.0", "2.4.1"):
+        script = TRY / f"larkspur-{version}.iss"
+        script.write_text(f"""[Setup]
+AppId=Larkspur-7C1E
+AppName=Larkspur
+AppVersion={version}
+DefaultDirName={{commonpf64}}\\Larkspur
+OutputDir={TRY}
+OutputBaseFilename=larkspur-{version}-setup
+[Files]
+Source: "{compile_program(version)}"; DestDir: "{{app}}"
+""")
+        subprocess.run([compiler, "/Q", script], check=True)
+        setups[version] = TRY / f"larkspur-{version}-setup.exe"
+    silent = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+    subprocess.run([setups["2.4.0"], *silent.split()], check=True)
+    for who, how in (("the same user", lambda command: subprocess.run(command).returncode), ("the system account", as_the_system)):
+        DIARY.unlink(missing_ok=True)
+        running = subprocess.Popen([HOME / "larkspur.exe", "window"], creationflags=subprocess.DETACHED_PROCESS)
+        time.sleep(3)
+        code = how(f"{setups['2.4.1']} {silent} /LOG={TRY}\\setup.log")
+        print(f"started by {who}: exit code {code}, the program on the disk is {say_version()}, the one that was open is",
+              "still running" if running.poll() is None else "closed", "| its diary:", " / ".join(DIARY.read_text().split("\n")[:-1]))
+        for line in (TRY / "setup.log").read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            if any(word in line for word in ("RestartManager", "in use", "failed", "Rolling", "rolling", "will be restarted", "Defaulting")):
+                print("   log:", line[26:200])
+        subprocess.run(["taskkill", "/F", "/IM", "larkspur.exe"], capture_output=True)
+        subprocess.run([setups["2.4.0"], *silent.split()])
+        if say_version() != "2.4.0":                         # a program with a higher number inside stays, so start again from nothing
+            subprocess.run([HOME / "unins000.exe", *silent.split()])
+            time.sleep(5)
+            subprocess.run([setups["2.4.0"], *silent.split()])
+    subprocess.run([HOME / "unins000.exe", *silent.split()])
+    time.sleep(5)
+
 title("A package for one user, installed by the system account")
 clean()
 mine = package("2.4.0", per_user=True, folder=FAMILY_FOLDER)
@@ -99,7 +139,7 @@ subprocess.run(["schtasks", "/delete", "/tn", "larkspur", "/f"], capture_output=
 
 title("Who may change the program's files")
 clean()
-user, password = "visitor", "Aa1!" + secrets.token_urlsafe(16)
+user, password = "visitor", "Aa1!" + secrets.token_hex(5)                     # net user asks a question above 14 characters
 subprocess.run(["net", "user", user, password, "/add"], check=True, capture_output=True)
 for folder in (HOME, Path(r"C:\Larkspur")):
     code = subprocess.run(f'msiexec /i "{p241}" /quiet /norestart' + (f' INSTALLDIR="{folder}"' if folder != HOME else "")).returncode
