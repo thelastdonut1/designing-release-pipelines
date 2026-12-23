@@ -1,0 +1,92 @@
+# The commands that chapters 2 and 3 print for people who ship a Python program on Windows, typed as they stand there.
+name: chapters 2 and 3 on Windows
+
+on:
+  push:
+    branches: [try/ch02-03]
+
+cache-mode: none
+
+permissions: {}
+
+jobs:
+  typed:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+      - run: pip install --quiet --require-hashes -r requirements.txt
+      - name: A repository of its own, as a reader has
+        run: |
+          $work = "$env:RUNNER_TEMP\larkspur"
+          mkdir $work | Out-Null
+          Copy-Item *.py, version.txt, larkspur.spec, requirements.*, .gitignore $work
+          cd $work
+          git init --quiet
+          git add .
+          git -c user.name=demo -c user.email=demo@example.com commit --quiet -m "Larkspur 2.4.1"
+          git status --short
+          "work=$work" >> $env:GITHUB_ENV
+      - name: agree.py, with GitHub's variable in PowerShell
+        run: |
+          cd $env:work
+          python agree.py v2.4.1; "exit code $LASTEXITCODE for v2.4.1"
+          python agree.py "$env:GITHUB_REF_NAME"; "exit code $LASTEXITCODE for the branch"
+          $env:VERSION = "v2.4.1"; python agree.py "v$env:VERSION"; "exit code $LASTEXITCODE for a typed v2.4.1"
+          exit 0
+      - name: the version record, with --version-file
+        run: |
+          cd $env:work
+          $commit = git rev-parse HEAD
+          python version_file.py version_info.txt 2.4.1 1841 $commit
+          pyinstaller --version-file version_info.txt --log-level ERROR --noconfirm larkspur.py
+          .\dist\larkspur\larkspur.exe
+          (Get-Item dist\larkspur\larkspur.exe).VersionInfo | Format-List FileVersionRaw, FileVersion, ProductVersionRaw, ProductVersion, ProductName, FileDescription, Comments, IsPatched
+          python exe_version.py dist\larkspur\larkspur.exe
+          git checkout --quiet larkspur.spec
+      - name: the version record, with a spec file, and none at all
+        run: |
+          cd $env:work
+          pyinstaller --clean --noconfirm --log-level ERROR larkspur.spec
+          "without a record: " + (Get-Item dist\larkspur\larkspur.exe).VersionInfo.FileVersionRaw + " [" + (Get-Item dist\larkspur\larkspur.exe).VersionInfo.FileVersion + "]"
+          (Get-Content larkspur.spec -Raw) -replace "name='larkspur',\r?\n    debug", "name='larkspur',`n    version='version_info.txt',`n    debug" | Set-Content larkspur.spec
+          git diff --stat; Select-String version= larkspur.spec
+          pyinstaller --clean --noconfirm --log-level ERROR larkspur.spec
+          "with version= in the spec file: " + (Get-Item dist\larkspur\larkspur.exe).VersionInfo.FileVersionRaw + " [" + (Get-Item dist\larkspur\larkspur.exe).VersionInfo.FileVersion + "]"
+          git checkout --quiet larkspur.spec
+      - name: build_twice.py, as chapter 3 prints it, and without repeatable.py
+        run: |
+          cd $env:work
+          python build_twice.py . dist -- python repeatable.py pyinstaller --clean larkspur.spec
+          "exit code $LASTEXITCODE"
+          python build_twice.py . dist -- pyinstaller --clean larkspur.spec
+          "exit code $LASTEXITCODE"
+          exit 0
+      - name: the release record, in both PowerShells
+        run: |
+          cd $env:work
+          $commit = git rev-parse HEAD
+          python repeatable.py pyinstaller --clean --noconfirm --log-level ERROR larkspur.spec
+          Set-Content larkspur-2.4.1-setup.exe "a stand-in for an installer"
+          Copy-Item dist\larkspur\larkspur.exe stray.exe
+          python release_record.py make 2.4.1 $commit 1841 larkspur-2.4.1-setup.exe=dist/larkspur >> releases.jsonl
+          python release_record.py whatis releases.jsonl stray.exe
+          Remove-Item releases.jsonl
+          powershell -NoProfile -Command "python release_record.py make 2.4.1 $commit 1841 larkspur-2.4.1-setup.exe=dist/larkspur >> releases.jsonl; python release_record.py whatis releases.jsonl stray.exe"
+          Remove-Item larkspur-2.4.1-setup.exe, stray.exe, releases.jsonl
+      - name: the build record
+        run: |
+          cd $env:work
+          python inputs.py . dist requirements.txt > build-record.json
+          python -c "import json; r = json.load(open('build-record.json')); print(len(r['output']), 'files,', list(r['output'])[:3]); del r['output']; print(json.dumps(r, indent=1))"

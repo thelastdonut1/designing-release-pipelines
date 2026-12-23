@@ -1,0 +1,48 @@
+# The least that a release build of a Python program for Windows needs: an image by number, Python by its full number,
+# every package by its hash, no caches, and a record of what went in.
+#
+# To use it, copy it to .github/workflows/ on the default branch, put repeatable.py and inputs.py beside your code, and
+# commit larkspur.spec, the file that PyInstaller writes at the first build. Make requirements.txt from the packages that
+# you chose, PyInstaller among them:
+#
+#     uv pip compile --universal --generate-hashes requirements.in -o requirements.txt
+#
+# List build/, dist/ and build-record.json in .gitignore. Otherwise the record counts them as uncommitted changes.
+# It ran on GitHub's Windows machines on December 23, 2026.
+name: build for Windows
+
+on:
+  push:
+    branches: [try/ch02-03]
+
+cache-mode: none # no job in this file restores or saves a cache
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+      - run: pip install --require-hashes -r requirements.txt
+      - run: python repeatable.py pyinstaller --clean larkspur.spec
+      - run: python inputs.py . dist requirements.txt > build-record.json
+        env:
+          CACHE_HIT: "no" # true as long as cache-mode is none
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: larkspur-windows
+          path: |
+            dist/
+            build-record.json
+          if-no-files-found: error
+          retention-days: 1
+      - run: Get-Content build-record.json; Get-ChildItem -Recurse -File dist | Measure-Object | Select-Object Count
