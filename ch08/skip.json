@@ -1,0 +1,6 @@
+{
+  "deltas.py": "needs app-builder-lib from npm, see its first lines",
+  "larkspur.py": "try_simplest.py runs it",
+  "pair_delta.py": "needs two versions of a file, see its first lines",
+  "running_program.py": {"Windows": "about Linux", "macOS": "about Linux"}
+}
