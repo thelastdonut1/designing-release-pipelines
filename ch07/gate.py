@@ -36,10 +36,11 @@ KEPT = {"ALLUSERSPROFILE", "APPDATA", "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(
 
 
 def gate(expected, version, install, start, remove, stays=(), machine=DRIVE) -> list:
-    """Every reason not to publish this installer. An empty list means that nothing was found."""
+    """Every reason not to publish this installer, or an empty list."""
     before = contents(machine)
-    problems = [f"here before we began: {path}" for path in sorted(expected) if path in before]
-    for command in install:                    # several for an upgrade: the old versions first
+    problems = [f"here before we began: {path}" for path in sorted(expected)
+                if path in before]
+    for command in install:                      # for an upgrade, the old versions first
         code, said = run(command)
         if code not in SUCCESS:
             problems.append(f"install: exit code {code}, {said[-1]}")
