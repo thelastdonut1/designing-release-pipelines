@@ -1,0 +1,31 @@
+# Inno Setup's SignedUninstaller, step by step. Run after signing.ps1 in the same session, or alone: it makes a certificate of its own.
+$ErrorActionPreference = 'Continue'
+$signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+$work = Join-Path $env:RUNNER_TEMP 'inno'; New-Item -ItemType Directory -Force "$work\dist" | Out-Null; Set-Location $work
+if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { 'no Inno Setup on this machine'; exit 0 }
+Copy-Item "$env:RUNNER_TEMP\signing\app.exe" dist\larkspur.exe
+$script = "[Setup]`nAppName=Larkspur`nAppVersion=2.4.1`nDefaultDirName={autopf}\Larkspur`nOutputDir=.`nOutputBaseFilename=larkspur-2.4.1-setup`n" +
+  "SignedUninstaller=yes`nSignedUninstallerDir=.`n[Files]`nSource: `"dist\*`"; DestDir: `"{app}`""
+Set-Content larkspur.iss $script
+$certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Larkspur Software, O=Larkspur Software, C=US' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+Export-Certificate -Cert $certificate -FilePath own.cer | Out-Null
+Import-Certificate -FilePath own.cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+function Compile($what) {
+  $said = iscc larkspur.iss 2>&1 | Out-String
+  "$what`: exit code $LASTEXITCODE"
+  ($said -split "`r?`n" | Where-Object { $_ -match 'uninst|error|signed|successful' } | Select-Object -Last 4) | ForEach-Object { "    $($_.Trim())" }
+  "    beside the script: $((Get-ChildItem -File | Select-Object -ExpandProperty Name) -join ', ')"
+}
+Compile 'first time'
+foreach ($file in Get-ChildItem uninst*.e*) {
+  & $signtool sign /q /fd sha256 /sha1 $certificate.Thumbprint $file.FullName; "signing $($file.Name): exit code $LASTEXITCODE"
+}
+Compile 'after signing that file'
+if (Test-Path larkspur-2.4.1-setup.exe) {
+  Start-Process .\larkspur-2.4.1-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+  foreach ($file in Get-ChildItem "$env:ProgramFiles*\Larkspur\unins*.exe") {
+    $s = Get-AuthenticodeSignature $file.FullName; "installed: $($file.Name) is $($s.Status), $($s.SignerCertificate.Subject)"
+  }
+}
+Get-ChildItem Cert:\LocalMachine\Root | Where-Object Thumbprint -eq $certificate.Thumbprint | Remove-Item
+exit 0

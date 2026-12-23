@@ -1,0 +1,68 @@
+# Chapters 8 and 9 on real Windows machines: the updater's renames and locks, the company's network from Windows' own settings, and the
+# two PowerShell steps of the signing jobs. Every certificate is made there, used, and thrown away with the machine.
+name: try ch08-09
+on:
+  push:
+    branches: [try/ch08-09]
+permissions:
+  contents: read
+concurrency:
+  group: try-ch08-09
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+jobs:
+  updater:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet cryptography requests
+      - name: What another program and a kill do to the updater
+        run: python on_windows.py
+      - name: The chapter's own programs
+        if: always()
+        run: |
+          foreach ($program in 'kill_everywhere', 'bad_release', 'impatient', 'two_at_once', 'scanner', 'migrate', 'hold', 'weekly', 'checklist', 'notice', 'private', 'more_attacks', 'manners') {
+            "`n## $program"; python "ch08/$program.py"; "(exit code $LASTEXITCODE)"
+          }
+          exit 0
+  signing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: The two steps, with real signatures
+        run: ./signing.ps1
+      - name: A signed uninstaller
+        if: always()
+        run: ./uninstaller.ps1
+      - name: The signed list, typed on Windows
+        if: always()
+        run: ./typed.ps1
