@@ -23,3 +23,4 @@ Try-It 'piped into Out-Null, one that fails' { & $Bad $words | Out-Null }
 Try-It 'Start-Process -Wait -PassThru' { (Start-Process $Good $words -Wait -PassThru).ExitCode }
 Try-It 'the same, one that fails' { (Start-Process $Bad $words -Wait -PassThru).ExitCode }
 Try-It 'cmd /c, one that fails' { cmd /c "`"$Bad`" $Switches" }
+exit 0                                                               # the last installer failed on purpose

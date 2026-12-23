@@ -4,6 +4,7 @@ on:
   push:
     branches: [try/desktop-tools]
     paths: [hosted/desktop_tools/looking.py, hosted/desktop_tools/waiting.ps1, hosted/desktop_tools/make_two.py, hosted/desktop_tools/restarts.py,
+            hosted/desktop_tools/kill_installer.py, hosted/desktop_tools/try_kill_installer.py,
             .github/workflows/try-desktop-extras.yml]
 permissions:
   contents: read
@@ -17,7 +18,8 @@ defaults:
   run:
     working-directory: hosted/desktop_tools
 jobs:
-  looking:
+  looking:                                                     # done; runs again if the commit's message asks for it
+    if: contains(github.event.head_commit.message, 'looking')
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -56,6 +58,7 @@ jobs:
       - run: ./waiting.ps1 "$PWD\two\good.exe" "$PWD\two\bad.exe" '${{ matrix.switches }}'
         shell: powershell
   newest-inno:
+    if: contains(github.event.head_commit.message, 'newest')
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -79,10 +82,6 @@ jobs:
           "exit code $($done.ExitCode)"
           "ISCC=C:\Inno7\ISCC.exe" >> $env:GITHUB_ENV
       - run: python try_inno.py
-      - run: python kill_installers.py inno 40
-        if: always()
-      - run: python try_careful.py Beside
-        if: always()
   restart:
     runs-on: windows-2025
     timeout-minutes: 10
@@ -91,3 +90,15 @@ jobs:
         with:
           persist-credentials: false
       - run: python restarts.py
+  reader:
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [inno, nsis, Beside, Swap]
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python try_kill_installer.py ${{ matrix.pair }} 20

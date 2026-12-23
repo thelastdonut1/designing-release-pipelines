@@ -3,8 +3,9 @@ name: try desktop installers
 on:
   push:
     branches: [try/desktop-tools]
-    paths: [hosted/desktop_tools/**, .github/workflows/try-desktop-installers.yml, "!hosted/desktop_tools/*pyinstaller*", "!hosted/desktop_tools/*compilers*",
-            "!hosted/desktop_tools/app/**", "!hosted/desktop_tools/where_they_differ.py"]
+    paths: [hosted/desktop_tools/larkspur.*, hosted/desktop_tools/inno.py, hosted/desktop_tools/nsis.py, hosted/desktop_tools/careful.py,
+            hosted/desktop_tools/processes.py, hosted/desktop_tools/try_inno.py, hosted/desktop_tools/try_nsis.py, hosted/desktop_tools/try_careful.py,
+            hosted/desktop_tools/kill_installers.py, hosted/desktop_tools/disk_full.py, hosted/desktop_tools/twice.py]
 permissions:
   contents: read
 concurrency:
