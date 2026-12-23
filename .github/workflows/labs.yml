@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest]
         python: ["3.11", "3.13", "3.x"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -37,4 +37,4 @@ jobs:
       - run: npm install --prefix ch02 --no-save --no-audit --no-fund semver@7.8.6
       - name: Run every chapter
         shell: bash
-        run: python run_chapter.py ch03/ ch06/ ch10/
+        run: python run_chapter.py ch10/

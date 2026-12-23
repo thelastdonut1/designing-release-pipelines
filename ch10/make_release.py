@@ -91,8 +91,7 @@ def provenance(product: Path, commit: str, run_id: str, started: str) -> dict:
 
 
 def source_commit() -> str:
-    repo = WORK / "source"
-    shutil.rmtree(repo, ignore_errors=True)
+    repo = Path(tempfile.mkdtemp()) / "source"           # not in out/: Windows won't delete Git's read-only files
     shutil.copytree(PRODUCT, repo, ignore=shutil.ignore_patterns("__pycache__"))      # left there by the tests
     who = ("-c", "user.name=Larkspur", "-c", "user.email=build@larkspur.example", "-c", "commit.gpgsign=false")
     run("git", "init", "-q", cwd=repo); run("git", "add", "-A", cwd=repo)
