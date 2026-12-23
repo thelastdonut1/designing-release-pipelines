@@ -15,7 +15,7 @@ import collections, hashlib, json, os, shutil, stat, subprocess, sys, time, winr
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path += [str(HERE), str(HERE.parents[1] / "ch07")]
+sys.path += [str(HERE), *(str(folder / "ch07") for folder in HERE.parents)]
 import gate as chapter
 from gate import SUCCESS, gate
 
