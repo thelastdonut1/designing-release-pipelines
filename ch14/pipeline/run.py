@@ -64,5 +64,5 @@ class Run:
         for step, done in self.state["finished"].items():
             for name, digest in done["files"].items():
                 if not (self.files / name).exists() or sha256(self.read(name)) != digest:
-                    raise Stop(f"{name} is not the file that {step} made. "
-                               f"Delete {self.memory.parent} to begin again")
+                    raise Stop(f"{name} is not the file that {step} made. Put that back, "
+                               f"or delete {self.memory.parent} if nothing is public yet")

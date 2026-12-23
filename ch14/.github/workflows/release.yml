@@ -71,7 +71,7 @@ jobs:
           for environment in beta stable; do
             settings="out/evidence/environment-$environment.json"
             gh api "repos/$GH_REPO/environments/$environment" > "$settings" || true
-            asks='any(.protection_rules[]; .type == "required_reviewers")'
+            asks='any(.protection_rules[]?; .type == "required_reviewers")'
             if ! jq --exit-status "$asks" "$settings"; then
               echo "::error::The environment $environment has no required reviewers."
               exit 1
@@ -90,7 +90,7 @@ jobs:
         run: |
           taken=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
           if grep --line-regexp --fixed-strings "$TAG" <<< "$taken"; then
-            echo "::error::$TAG is published already. Another build needs another number."
+            echo "::error::$TAG is public already. Leave it, and use another number."
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,12 +171,15 @@ jobs:
         # that the check job saw, and the signature. This project is public, and so are its
         # logs, so the zip goes on the release page. If yours isn't, send it to a private
         # store that can't delete (chapters 4 and 10 of the book).
+        #
+        # The build jobs filled that folder. If Python looked for its modules in there, a
+        # struct.py from a bad library would run in the job that signs. So: -I, and no cd.
         env:
           SIGNATURE: ${{ steps.sign.outputs.bundle-path }}
         run: |
           cp "$SIGNATURE" release/evidence/provenance.sigstore.json
-          cd release/evidence
-          python3 -m zipfile -c "../files/larkspur-${TAG#v}-evidence.zip" ./*
+          python3 -I -m zipfile -c "release/files/larkspur-${TAG#v}-evidence.zip" \
+            release/evidence/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -204,13 +207,17 @@ jobs:
           name: release
           path: files
       - name: Remove what an earlier attempt left
-        # Only drafts that a workflow made. What a person has prepared stays, and we stop.
+        # Only our own drafts: a workflow made them, and their notes begin like ours. What
+        # a person or another workflow has prepared stays, and we stop.
         run: |
           gh api --paginate "repos/$GH_REPO/releases" --jq '.[]' > releases.json
           jq --raw-output --arg tag "$TAG" 'select(.tag_name == $tag) |
-            "\(.id) draft=\(.draft) by=\(.author.login)"' releases.json > there.txt
-          if grep --invert-match 'draft=true by=github-actions\[bot\]$' there.txt; then
-            echo "::error::$TAG is published, or somebody has prepared a draft for it."
+            "\(.id) draft=\(.draft) by=\(.author.login): \(.body // "" | .[:15])"
+            ' releases.json > there.txt
+          ours='draft=true by=github-actions\[bot\]: To check a file$'
+          if grep --invert-match "$ours" there.txt; then
+            echo "::error::$TAG is published, or somebody has prepared a draft for it. If" \
+              "the draft can go, delete it by hand and run this job again."
             exit 1
           fi
           while read -r id _; do
@@ -223,7 +230,9 @@ jobs:
           check="gh attestation verify manifest.json --repo $GH_REPO"
           check+=" --signer-workflow $GH_REPO/.github/workflows/release.yml"
           check+=" --source-ref $GITHUB_REF --deny-self-hosted-runners"
-          printf 'To check a file, put its name here:\n~~~\n%s\n~~~\n' "$check" > notes.md
+          { echo "To check a file, put its name here. (Not the evidence and the approval." \
+              "They were added after the signature.)"
+            printf '~~~\n%s\n~~~\n' "$check"; } > notes.md
           gh release create "$TAG" files/* --draft --prerelease --verify-tag \
             --title "Larkspur ${TAG#v}" --notes-file notes.md --generate-notes
       - name: Download it again and check everything
@@ -294,7 +303,8 @@ jobs:
         run: |
           (cd files && sha256sum -- *) | sort > checked.txt
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.digest)  \(.name)"' |
-            sed 's/^sha256://' | grep --invert-match 'approval\.json$' | sort > there.txt
+            sed 's/^sha256://' | sort > there.txt
+          sed --in-place "/  larkspur-${TAG#v}-approval.json$/d" there.txt
           if ! diff checked.txt there.txt; then
             echo "::error::Somebody has changed the files. If they are still a draft, run" \
               "the job 'Upload out of sight, and check' again. It starts from ours."
@@ -311,7 +321,8 @@ jobs:
         timeout-minutes: 3
         # One field changes from true to false, and strangers see all files at once. As a
         # pre-release it is there for beta customers, and `latest` still means the old one.
-        run: gh release edit "$TAG" --draft=false
+        # We say so again here, because whoever edits a draft can untick it.
+        run: gh release edit "$TAG" --draft=false --prerelease
 
   look:
     name: Look from outside
@@ -355,7 +366,7 @@ jobs:
         # A fix for an old line is for everybody on that line. `latest` never moves back.
         run: |
           gh release list --exclude-drafts --exclude-pre-releases --limit 1000 \
-            --json tagName --jq '.[].tagName' > stable.txt
+            --json tagName --jq '.[].tagName | select(test("^v[0-9.]+$"))' > stable.txt
           newest=$(echo "$TAG" | sort --version-sort stable.txt - | tail -n 1)
           if [ "$newest" = "$TAG" ]; then latest=true; else latest=false; fi
           gh release edit "$TAG" --prerelease=false --latest="$latest"
@@ -377,7 +388,7 @@ jobs:
           case "$PUBLISH" in
             success) echo "**$TAG is public.** Don't delete it: somebody may have it" \
               "already. Repair what is in the way, or release a newer version." ;;
-            skipped) echo "**This run has published nothing.** The tag $TAG is public," \
+            skipped) echo "**Nothing was published this time.** The tag $TAG is public," \
               "so a repair that needs another commit needs another number too." ;;
             *) echo "**$TAG may be public.** Look at the release page first." ;;
           esac >> "$GITHUB_STEP_SUMMARY"

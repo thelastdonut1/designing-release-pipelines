@@ -28,6 +28,7 @@ def release(run, until: str) -> None:
             print(f"  {name:9} finished earlier", flush=True)
             continue
         try:
+            run.check_files()
             said = import_module(f"pipeline.{name}").perform(run)
         except Stop as reason:
             raise Stop(f"{name}: {reason}") from None

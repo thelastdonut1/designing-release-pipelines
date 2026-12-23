@@ -11,7 +11,7 @@ from pipeline.common import Stop, git, tagged_commit
 
 def perform(run) -> str:
     # The pipeline itself runs from this folder, so the folder must be what the tag means.
-    if git(run.repo, "status", "--porcelain"):
+    if git(run.repo, "status", "--porcelain", "--untracked-files=normal"):
         raise Stop("some files here are not committed. Commit them or remove them")
     head = git(run.repo, "rev-parse", "HEAD").decode().strip()
     tagged = tagged_commit(run.repo, run.version)
@@ -30,5 +30,4 @@ def perform(run) -> str:
     published = run.bucket.index()[0]["releases"].get(run.version)
     if published and published["prefix"] != run.prefix:
         raise Stop(f"{run.version} is taken by {published['prefix']}. Use a new number")
-    run.check_files()
     return "the tag, the commit and the program agree, and no other build has the number"

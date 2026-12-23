@@ -4,6 +4,7 @@
     upload:3        die when the bucket has just stored its third file
     moment:17       die at the 17th moment at which something on the disk has changed.
                     moment:0 lets the run live, and says how many such moments it had
+    edit:sign       somebody edits the test report when `sign` has been written down
     deaf            the bucket does each write, and hangs up the first time without a word
     late:3          strangers get the index of before three more times, as from a cache
     together:DIR    wait with the write that publishes until another run is waiting too
@@ -49,6 +50,13 @@ if trouble == "forget":
         if step == detail:
             os._exit(DEAD)
     around(run.Run, "finish", before=forget)
+
+elif trouble == "edit":
+    def edit(self, step: str, said: str) -> None:
+        if step == detail:
+            report = self.files / f"{self.name}.test.json"
+            report.write_bytes(report.read_bytes().replace(b"OK", b"Fine"))
+    around(run.Run, "finish", after=edit)
 
 elif trouble == "upload":
     around(os, "link", after=moment)

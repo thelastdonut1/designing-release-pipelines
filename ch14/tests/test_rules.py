@@ -13,7 +13,7 @@ from practice import new_practice
 from pipeline import describe, manifest, promote
 from pipeline.bucket import INDEX, serve
 from pipeline.client import Bucket, send
-from pipeline.common import Stop, sha256, to_json
+from pipeline.common import Stop, git, sha256, to_json
 
 # The schema/ folder of a clone of github.com/CycloneDX/specification
 SCHEMAS = os.environ.get("CYCLONEDX_SCHEMAS")
@@ -112,6 +112,7 @@ class BuildTest(unittest.TestCase):
         practice = new_practice(self, "2.4.1")
         practice.pipeline("release", "2.4.1", "--until", "check")
         self.assertIn("no tag v2.4.2", practice.pipeline("release", "2.4.2", code=1))
+        git(practice.folder, "config", "status.showUntrackedFiles", "no")   # hides nothing
         stray = practice.folder / "larkspur" / "forgotten.py"
         stray.touch()
         self.assertIn("not committed", practice.pipeline("release", "2.4.1", code=1))
@@ -121,6 +122,17 @@ class BuildTest(unittest.TestCase):
         self.assertIn("is now", practice.pipeline("release", "2.4.1", code=1))
         shutil.rmtree(practice.work / "runs")
         self.assertIn("is taken by", practice.pipeline("release", "2.4.1", code=1))
+
+    def test_a_report_that_somebody_edits_in_the_middle_of_a_release(self):
+        """The manifest has its hash by then, and the archive is for good."""
+        practice = new_practice(self, "2.4.1")
+        for step in ("sign", "publish"):
+            said = practice.pipeline("release", "2.4.1", trouble=f"edit:{step}", code=1)
+            self.assertRegex(said, r"test\.json is not the file that test made")
+            self.assertEqual(practice.store.newest(INDEX)[0], step == "publish")
+            self.assertFalse(list((practice.work / "bucket").glob("evidence*")))
+            shutil.rmtree(practice.work / "runs")
+            shutil.rmtree(practice.work / "bucket", ignore_errors=True)
 
     def test_a_file_that_belongs_to_no_part_stops_the_release(self):
         practice = new_practice(self, "2.4.1")

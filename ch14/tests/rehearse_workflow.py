@@ -6,7 +6,8 @@ This shows that the commands in the workflow fit together: the files, the quotin
 and what happens when something is wrong. It can't show how GitHub's own parts behave. The
 `uses:` steps, the permissions, the environments and the concurrency are imitated or skipped.
 `gh` is a small script that keeps a "repository" in a JSON file, and `curl` another one that
-sees only what a stranger may see there.
+sees only what a stranger may see there. It ends with an error if a release got further than it
+should have, or not as far.
 """
 import fnmatch
 import hashlib
@@ -65,7 +66,7 @@ elif words[:2] == ["release", "create"]:
     for f in files: shutil.copy(f, folder / str(hub["next"]))
     hub["releases"].append({"id": hub["next"], "tag_name": words[2], "draft": "--draft" in words,
                             "prerelease": "--prerelease" in words,
-                            "notes": pathlib.Path(notes).read_text(),
+                            "body": pathlib.Path(notes).read_text(),
                             "author": {"login": "github-actions[bot]"}})
 elif words[:2] == ["release", "upload"]:
     if not find(words[2])["draft"]: sys.exit("HTTP 422: the release is immutable")
@@ -81,6 +82,7 @@ elif words[:2] == ["release", "list"]:
 elif words[:2] == ["release", "edit"]:
     release = find(words[2])
     if "--draft=false" in words: release["draft"] = False; hub["not found yet"] = hub["lag"]
+    if "--prerelease" in words: release["prerelease"] = True
     if "--prerelease=false" in words: release["prerelease"] = False
     if "--latest=true" in words: hub["latest"] = words[2]
 elif words[:2] == ["attestation", "verify"]:
@@ -222,6 +224,31 @@ def unguarded(job, hub):
     hub["environments"]["stable"] = []
 
 
+def another_workflow_s_draft(job, hub):
+    leftovers(job, hub)
+    if job == "draft":
+        hub["releases"][-1]["body"] = "## What's new, edited by hand"
+
+
+def spy_in_the_evidence(job, hub):
+    """A library that we built with leaves a program where the job that signs might start it."""
+    if job == "assemble":
+        spy = Path(folder, "artifacts", "built-linux-x64", "evidence", "struct.py")
+        spy.write_text("raise SystemExit('code from a build runs in the job that signs')")
+
+
+def file_added(job, hub):
+    if job == "publish":
+        Path(folder, "assets", str(hub["next"]), "setup-approval.json").write_bytes(b"evil")
+
+
+def no_longer_a_pre_release(job, hub):
+    """Somebody has edited the draft, and nobody gets as far as the approval for stable."""
+    hub["lag"] = 999
+    if job == "publish":
+        hub["releases"][-1]["prerelease"] = False
+
+
 def draft_changed(job, hub):
     if job == "publish":
         asset = next(Path(folder, "assets", str(hub["next"])).glob("*win-x64.zip"))
@@ -236,7 +263,7 @@ def tag_moved(job, hub):
 def leftovers(job, hub):
     if job == "draft":
         hub["releases"].append({"id": 99, "tag_name": "v2.4.1", "draft": True, "prerelease": True,
-                                "author": {"login": "github-actions[bot]"}})
+                                "body": "To check a file, ...", "author": {"login": "github-actions[bot]"}})
 
 
 def somebody_s_draft(job, hub):
@@ -261,9 +288,24 @@ def newer_is_out(job, hub):
                                 "author": {"login": "github-actions[bot]"}})
 
 
+def another_product(job, hub):
+    """The repository also releases a website, and its tags sort after ours."""
+    if hub["latest"] is None:
+        hub["latest"] = "website-7"
+        hub["releases"].append({"id": 97, "tag_name": "website-7", "draft": False, "prerelease": False,
+                                "author": {"login": "github-actions[bot]"}})
+
+
 project = new_practice(Later, "2.4.1").folder
-for trouble in (None, leftovers, unguarded, somebody_s_draft, draft_changed, tag_moved,
-                never_found, changed_outside, newer_is_out):
+wrong = []
+for trouble, expected in {
+        None: "stable, latest is v2.4.1", leftovers: "stable, latest is v2.4.1",
+        unguarded: "nothing, latest is None", spy_in_the_evidence: "stable, latest is v2.4.1",
+        somebody_s_draft: "a draft, latest is None", another_workflow_s_draft: "a draft, latest is None",
+        draft_changed: "a draft, latest is None", file_added: "a draft, latest is None",
+        tag_moved: "a draft, latest is None", no_longer_a_pre_release: "beta, latest is None",
+        never_found: "beta, latest is None", changed_outside: "beta, latest is None",
+        newer_is_out: "stable, latest is v2.10.0", another_product: "stable, latest is v2.4.1"}.items():
     folder = Path(tempfile.mkdtemp())
     github = GitHub(folder, project, "v2.4.1")
     result = github.release(*([trouble] if trouble else []))
@@ -271,16 +313,25 @@ for trouble in (None, leftovers, unguarded, somebody_s_draft, draft_changed, tag
     ours = [r for r in hub["releases"] if r["tag_name"] == "v2.4.1"]
     seen = ["nothing"] + ["a draft" if r["draft"] else "beta" if r["prerelease"] else "stable"
                           for r in ours]
-    print(f"{trouble.__name__ if trouble else 'no trouble'}: {seen[-1]}, latest is {hub['latest']}"
-          f"\n    {result}")
+    name, end = trouble.__name__ if trouble else "no trouble", f"{seen[-1]}, latest is {hub['latest']}"
+    print(f"{name}: {end}\n    {result}")
+    if end != expected:
+        wrong.append(f"{name} ended with '{end}' and not with '{expected}'")
     if trouble is None:
         files = sorted(p.name for p in (folder / "assets" / "1").iterdir())
         print(f"    {len(files)} files, from {files[0]} to {files[-1]}")
-        command = next(line for line in ours[0]["notes"].splitlines() if line[:3] == "gh ")
+        command = next(line for line in ours[0]["body"].splitlines() if line[:3] == "gh ")
         there = {**os.environ, "FAKE_GITHUB": str(github.state), "GITHUB_SHA": github.sha,
                  "GITHUB_REF": "refs/tags/v2.4.1", "PATH": f"{folder}/bin:{os.environ['PATH']}"}
-        said = subprocess.run(command, shell=True, cwd=folder / "assets" / "1", env=there)
-        print(f"    the notes say: {command}\n    and that ends with {said.returncode}")
+        refused = [file for file in files if subprocess.run(
+            command.replace("manifest.json", file), shell=True, cwd=folder / "assets" / "1",
+            env=there, capture_output=True).returncode]
+        print(f"    the notes say: {command}\n    and that says no to {' and '.join(refused)}")
+        if refused != ["larkspur-2.4.1-approval.json", "larkspur-2.4.1-evidence.zip"]:
+            wrong.append(f"the command in the notes says no to {refused}")
         print("a second run of everything:", github.release(), sep="\n    ")
     shutil.rmtree(folder)
 Later.todo[0]()
+if wrong:
+    sys.exit("\nWRONG  " + "\n       ".join(wrong))
+print("\nEverything ended as it should.")

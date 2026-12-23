@@ -163,11 +163,11 @@ write to the repository can also publish a release by hand. What such a person c
 file that passes the check above, unless they may create a `v*` tag too.
 
 **Before you approve**, look at the run's summary page. It has the commit, a link to what changed
-since the last release, and the hash of every file. Who approved the beta is in
-`larkspur-2.4.1-approval.json` on the release page. The test reports, what each step said, the
-signature and the settings of the two environments are in `larkspur-2.4.1-evidence.zip` beside
-it. That is right for a public project. If yours isn't one, let the workflow send both to a
-private store that it can add to and not delete from.
+since the last release, and the hash of every file. Who approved the beta, and what they wrote
+into the comment box, is in `larkspur-2.4.1-approval.json` on the release page. The test reports,
+what each step said, the signature and the settings of the two environments are in
+`larkspur-2.4.1-evidence.zip` beside it. That is right for a public project. If yours isn't one,
+let the workflow send both to a private store that it can add to and not delete from.
 
 **If a run stops**, its summary page says whether anything is public, and what to do.
 
