@@ -128,6 +128,8 @@ check("another upgrade code: both stay", (0, both), (happened[0], happened[1].sp
 print("       ", happened[1])
 for text, old, new, expected, runs in (
         ("candidate and release both 2.5.0, and both files 2.5.0.0", package("2.5.0-rc.1"), package("2.5.0"), "2.5.0, 2.5.0", "2.5.0-rc.1"),
+        ("the same, but both files say 0.0.0.0, in US English", package("2.5.0-rc.1", numbers="0.0.0.0", language="1033"),
+         package("2.5.0", numbers="0.0.0.0", language="1033"), "2.5.0, 2.5.0", "2.5.0-rc.1"),
         ("the same, but the files say 2.5.0.193 and 2.5.0.240", package("2.5.0-rc.1", numbers="2.5.0.193"),
          package("2.5.0", numbers="2.5.0.240"), "2.5.0, 2.5.0", "2.5.0"),
         ("the difference in a fourth field", package("2.5.0.193"), package("2.5.0.240"), "2.5.0.193, 2.5.0.240", "2.5.0.240"),
@@ -135,8 +137,8 @@ for text, old, new, expected, runs in (
     happened = after(old, new)
     check(text, (0, f"recorded {expected} | runs {runs}"), (happened[0], happened[1].split(" | settings")[0]))
     print("       ", happened[1])
+    quote(r"File: .*larkspur\.exe", 1)
     if "rc.1" in runs:
-        quote(r"File: .*larkspur\.exe", 1)
         look("  after removing the candidate", (msiexec("/x", product_code(old)), machine()))
         look("  after repairing the release", (msiexec("/f", product_code(new)), machine()))
         quote(r"File: .*larkspur\.exe", 1)

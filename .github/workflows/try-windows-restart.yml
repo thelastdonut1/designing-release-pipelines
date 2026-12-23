@@ -6,9 +6,6 @@ on:
     paths: [hosted/windows/restart.py, .github/workflows/try-windows-restart.yml]
 permissions:
   contents: read
-concurrency:
-  group: try-windows-restart
-  cancel-in-progress: true
 jobs:
   restart:
     runs-on: windows-2025

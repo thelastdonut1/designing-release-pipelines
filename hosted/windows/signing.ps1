@@ -123,3 +123,4 @@ if ($wait -gt 0) { "waiting $wait s for the end of the four minutes"; Start-Slee
 Ask 'expired, no timestamp' "$lab\short plain.exe" 'UnknownError/1'
 Ask 'expired, timestamp' "$lab\short stamped.exe" 'Valid/0'
 Ask 'expired, timestamp, test certificate' "$lab\test stamped.exe" 'UnknownError/1'
+exit 0                                                               # not the last answer of signtool
