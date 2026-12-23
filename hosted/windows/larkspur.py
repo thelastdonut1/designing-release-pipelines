@@ -26,6 +26,8 @@ static class Larkspur
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern int RegisterApplicationRestart(string arguments, int flags);
 
+    static FileStream held;
+
     static void Note(string text)
     {
         File.AppendAllText(@"C:\larkspur-lab\program.log", "larkspur @VERSION@ " + text + Environment.NewLine);
@@ -46,16 +48,18 @@ static class Larkspur
         System.Threading.Thread.Sleep(120000);
     }
 
+    // "hold" refuses too, and keeps its help file open in a way that nobody can rename
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void OpenWindow(string mode)       // "window"; "register" asks to be started again; "refuse" won't be closed
+    static void OpenWindow(string mode)       // "window"; "register" asks to be started again; "refuse" won't be closed;
     {
         if (mode == "register") RegisterApplicationRestart("restarted", 0);
+        if (mode == "hold") held = File.Open(AppDomain.CurrentDomain.BaseDirectory + "help.txt", FileMode.Open, FileAccess.Read, FileShare.Read);
         Note("started (" + mode + ")");
         var window = new Form();
         window.Text = "Larkspur @VERSION@";
         window.FormClosing += (sender, e) =>
         {
-            e.Cancel = mode == "refuse";
+            e.Cancel = mode == "refuse" || mode == "hold";
             Note("was told to close: " + e.CloseReason + (e.Cancel ? ", and refused" : ""));
         };
         Application.Run(window);

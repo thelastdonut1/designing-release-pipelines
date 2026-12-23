@@ -139,6 +139,7 @@ for text, old, new, expected, runs in (
         quote(r"File: .*larkspur\.exe", 1)
         look("  after removing the candidate", (msiexec("/x", product_code(old)), machine()))
         look("  after repairing the release", (msiexec("/f", product_code(new)), machine()))
+        quote(r"File: .*larkspur\.exe", 1)
         look("  after repairing it with /fa", (msiexec("/fa", product_code(new)), machine()))
 check("a downgrade that the package refuses", (1603, whole("2.4.1")), after(p241, p240))
 quote(r"Product: .* -- ", 2)
@@ -340,18 +341,31 @@ title("8. An upgrade while the program is running")
 in_use = r"RESTART MANAGER|held in use|Info 1903|[Rr]eboot|restart"
 
 
-def upgrade_running(mode, *more):
+def waiting() -> list:
+    """Files that Windows will delete or replace when it starts the next time."""
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager") as key:
+        try:
+            names = winreg.QueryValueEx(key, "PendingFileRenameOperations")[0]
+        except OSError:
+            return []
+    return [f"{old} -> {new or 'deleted'}".replace("*1", "").replace("\\??\\", "").replace("!", "") for old, new in zip(names[::2], names[1::2])
+            if "rbf" in old.lower() or "arkspur" in old + new or "Config.Msi" in old]
+
+
+def upgrade_running(mode, *more, new=p241, how="/i"):
     clean()
+    before = waiting()
     msiexec("/i", p240)
     running = subprocess.Popen([HOME / "larkspur.exe", mode], creationflags=subprocess.DETACHED_PROCESS)
     time.sleep(3)
-    result = msiexec("/i", p241, *more), machine()
+    result = msiexec(how, new, *more), machine()
     time.sleep(3)
     alive = running.poll() is None
     if alive:
         running.kill()
     print(f"        the program that was running (process {running.pid}) is", "still running" if alive else f"gone, exit code {running.returncode}")
     print("        its diary:", notes(DIARY))
+    print("        left for the next start of Windows:", [w for w in waiting() if w not in before] or "nothing")
     return result, alive, running.pid
 
 
@@ -363,9 +377,14 @@ result, alive, pid = upgrade_running("register")
 check("a program that registered is started again, in its new version", True, "larkspur 2.4.1 started (restarted)" in notes(DIARY))
 print("       ", result)
 subprocess.run(["taskkill", "/F", "/IM", "larkspur.exe"], capture_output=True)
-result, alive, pid = upgrade_running("refuse")
-look("a program that refuses to close", (result, "still running" if alive else "gone"))
-quote(in_use, 12)
+for text, mode, new, how in (("a program that refuses to close", "refuse", p241, "/i"),
+                             ("the same, but the new version is installed over the old one", "refuse", over241, "/i"),
+                             ("a program that refuses to close, and an uninstall", "refuse", p240, "/x"),
+                             ("a program that also holds a data file open", "hold", p241, "/i"),
+                             ("the same, installed over the old one", "hold", over241, "/i")):
+    result, alive, pid = upgrade_running(mode, new=new, how=how)
+    look(text, (result, "still running" if alive else "gone"))
+    quote(r"Successfully shut down all applications that|[Ff]ailed to shut|Info 1603|Info 1903|Error 1[0-9]{3}|[Rr]eboot required|system restart", 7)
 result, alive, pid = upgrade_running("window", "MSIRESTARTMANAGERCONTROL=Disable")
 check("Restart Manager switched off on the command line: a restart is asked for", (3010, True), (result[0], alive))
 quote(in_use, 5)
@@ -375,11 +394,6 @@ check("Restart Manager switched off by policy: a restart is asked for", (3010, T
 policy("DisableAutomaticApplicationShutdown", None)
 print("       ", result[1])
 quote(in_use, 10)
-with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager") as key:
-    try:
-        print("        waiting for a restart:", [v for v in winreg.QueryValueEx(key, "PendingFileRenameOperations")[0] if "rbf" in v.lower() or "arkspur" in v][:4])
-    except OSError:
-        print("        waiting for a restart: nothing")
 clean()
 
 print(f"\n{len(surprises)} surprises" + "".join(f"\n  - {s}" for s in surprises))

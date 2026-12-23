@@ -18,11 +18,12 @@ $site = 'C:\larkspur-lab\winget\site'; $manifest = 'C:\larkspur-lab\winget\manif
 New-Item -ItemType Directory -Force $site, $manifest | Out-Null
 Copy-Item $Package "$site\larkspur-2.4.1.msi"
 $common = "PackageIdentifier: Larkspur.Larkspur`nPackageVersion: 2.4.1`n"
+$schema = '# yaml-language-server: $schema=https://aka.ms/winget-manifest.{0}.1.9.0.schema.json' + "`n"
 function Write-Manifest($hash, $license = "License: Not for sale`n") {
-  Set-Content "$manifest\Larkspur.Larkspur.yaml" "${common}DefaultLocale: en-US`nManifestType: version`nManifestVersion: 1.9.0"
-  Set-Content "$manifest\Larkspur.Larkspur.locale.en-US.yaml" "${common}PackageLocale: en-US`nPublisher: Nobody`nPackageName: Larkspur`n${license}ShortDescription: A made-up program.`nManifestType: defaultLocale`nManifestVersion: 1.9.0"
+  Set-Content "$manifest\Larkspur.Larkspur.yaml" "$($schema -f 'version')${common}DefaultLocale: en-US`nManifestType: version`nManifestVersion: 1.9.0"
+  Set-Content "$manifest\Larkspur.Larkspur.locale.en-US.yaml" "$($schema -f 'defaultLocale')${common}PackageLocale: en-US`nPublisher: Nobody`nPackageName: Larkspur`n${license}ShortDescription: A made-up program.`nManifestType: defaultLocale`nManifestVersion: 1.9.0"
   Set-Content "$manifest\Larkspur.Larkspur.installer.yaml" @"
-${common}InstallerType: msi
+$($schema -f 'installer')${common}InstallerType: msi
 Scope: machine
 Installers:
 - Architecture: x64
@@ -39,6 +40,8 @@ ManifestVersion: 1.9.0
 $hash = (Get-FileHash "$site\larkspur-2.4.1.msi").Hash
 Write-Manifest $hash
 'validate a complete manifest'; Ask-WinGet validate --manifest $manifest
+Get-ChildItem $manifest | ForEach-Object { Set-Content $_.FullName (Get-Content $_.FullName | Select-Object -Skip 1) }
+'validate, without the first line that names the schema'; Ask-WinGet validate --manifest $manifest
 Write-Manifest $hash.Substring(1)
 'validate, one digit of the hash missing'; Ask-WinGet validate --manifest $manifest
 Write-Manifest $hash ''
@@ -55,3 +58,4 @@ Copy-Item $Exchanged "$site\larkspur-2.4.1.msi" -Force
 'the file behind the address was exchanged'; Ask-WinGet install --manifest $manifest --silent --accept-package-agreements --accept-source-agreements
 "    installed: $(Test-Path "$env:ProgramFiles\Larkspur\larkspur.exe")"
 Stop-Process $server
+exit 0                                                               # not winget's last answer
