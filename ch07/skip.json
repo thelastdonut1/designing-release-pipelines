@@ -1,0 +1,8 @@
+{
+  "cut_script.py": {"Windows": "needs a POSIX shell"},
+  "deb_walk.py": {"needs": ["dpkg", "dpkg-deb"]},
+  "gate.py": {"needs": ["dpkg", "dpkg-deb"]},
+  "imports.py": "needs a Windows program, see its first lines",
+  "installers.py": "kill_every_step.py runs it",
+  "msi_tables.py": "needs an .msi file, see its first lines"
+}
