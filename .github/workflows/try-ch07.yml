@@ -1,0 +1,110 @@
+# Puts installers through the chapter's gate, on machines that have nothing but the system, and tries an installation that nobody watches.
+name: try chapter 7
+on:
+  push:
+    branches: [try/ch07]
+permissions:
+  contents: read
+concurrency:
+  group: try-ch07
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+jobs:
+  gate:
+    runs-on: windows-2022
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: ch07
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the .msi packages
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" >nul
+          python windows\gate_msi.py build
+      - name: Build three setup.exe files with PyInstaller and Inno Setup
+        working-directory: ch07/setup_exe
+        shell: pwsh
+        run: |
+          python -m pip install --quiet --disable-pip-version-check pyinstaller==6.22.3
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          Copy-Item larkspur.py keep.py
+          # 2.4.0 used a library that 2.4.1 no longer has
+          (Get-Content keep.py) -replace '2\.4\.1', '2.4.0' -replace '^import sys$', 'import sqlite3, sys' | Set-Content larkspur.py
+          python -m PyInstaller --noconfirm --log-level WARN --windowed larkspur.py
+          & $iscc /Q /DVersion=2.4.0 larkspur.iss
+          Copy-Item keep.py larkspur.py; Remove-Item keep.py
+          python -m PyInstaller --noconfirm --log-level WARN --windowed larkspur.py
+          python ..\gate.py list dist\larkspur "Program Files/Larkspur" built.json
+          & $iscc /Q /DVersion=2.4.1 larkspur.iss
+          # the same without the lines that delete the old libraries
+          New-Item -ItemType Directory without | Out-Null
+          (Get-Content larkspur.iss) -notmatch '_internal|InstallDelete' -replace 'OutputDir=\.', 'OutputDir=without' | Set-Content without.iss
+          & $iscc /Q /DVersion=2.4.1 without.iss
+          Copy-Item built.json, larkspur-2.4.0-setup.exe without
+          Get-ChildItem -Recurse -Filter *-setup.exe | ForEach-Object { "$($_.FullName) $($_.Length)" }
+          "started here: exit code $((Start-Process dist\larkspur\larkspur.exe --version -Wait -PassThru).ExitCode)"
+      - name: The gate in a container, .msi
+        shell: pwsh
+        run: |
+          $python = Split-Path (Get-Command python).Source
+          docker run --rm -v C:\larkspur-lab:C:\larkspur-lab -v "${python}:C:\python:ro" -v "${PWD}:C:\work:ro" `
+            mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -B C:\work\windows\gate_msi.py runtimes try
+      - name: The gate in a container, setup.exe
+        if: always()
+        shell: pwsh
+        run: |
+          $python = Split-Path (Get-Command python).Source
+          foreach ($run in @(@('.', '2.4.1'), @('.', '2.4.1', 'larkspur-2.4.0-setup.exe'), @('.', '2.4.1', 'larkspur-2.4.1-setup.exe'),
+                             @('without', '2.4.1', 'larkspur-2.4.0-setup.exe'))) {
+            $folder, [string[]]$arguments = $run
+            $where = if ($folder -eq '.') { 'C:\work\setup_exe' } else { "C:\work\setup_exe\$folder" }
+            "`n== in ${where}: gate_larkspur.py $arguments"
+            docker run --rm -v "${python}:C:\python:ro" -v "${PWD}:C:\work:ro" -w $where `
+              mcr.microsoft.com/windows/servercore:ltsc2022 C:\python\python.exe -B C:\work\setup_exe\gate_larkspur.py @arguments
+            "exit code $LASTEXITCODE"
+          }
+          exit 0
+  system_account:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python system_account.py
+        working-directory: ch07/windows
+      - name: The commands as printed
+        if: always()
+        shell: pwsh
+        run: |
+          python -c "import sys, shutil; sys.path.insert(0, 'ch07/windows'); from larkspur import package; shutil.copy(package('2.4.1'), 'larkspur-2.4.1-win-x64.msi')"
+          $options = '/package larkspur-2.4.1-win-x64.msi /quiet /norestart /log install.log'
+          (Start-Process msiexec $options -Wait -PassThru).ExitCode
+          (Start-Process msiexec '/uninstall larkspur-2.4.1-win-x64.msi /quiet /norestart' -Wait -PassThru).ExitCode
+          New-Item -ItemType Directory C:\try -Force | Out-Null
+          Copy-Item larkspur-2.4.1-win-x64.msi C:\try
+          schtasks /create /tn try-larkspur /ru SYSTEM /sc once /st 23:59 /tr "msiexec /i C:\try\larkspur-2.4.1-win-x64.msi /quiet /norestart"
+          schtasks /run /tn try-larkspur
+          Start-Sleep 10
+          schtasks /query /tn try-larkspur /v /fo list | Select-String 'Status|Last Result'
+          & "$env:ProgramFiles\Larkspur\larkspur.exe"
+  linux:
+    runs-on: ubuntu-latest
+    container: python:3.13-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python -B gate_deb.py --really
+        working-directory: ch07
