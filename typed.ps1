@@ -28,8 +28,8 @@ foreach ($kind in @('-G', '-W'), @('-G', '-E', '-W')) {              # -W: witho
   "minisign $($kind -join ' ') makes: $($files -join ', ')"
   $key = (Get-Content (Get-ChildItem *.pub | Select-Object -First 1))[-1]
   foreach ($program in $new, $old) {
-    $said = & $program -V -m SHA256SUMS -P $key 2>&1 | Out-String
-    "    checked by $(& $program -v 2>&1): exit code $LASTEXITCODE, $(($said -split "`r?`n" | Where-Object { $_ })[0])"
+    $said = @(& $program -V -m SHA256SUMS -P $key 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ }); $code = $LASTEXITCODE
+    "    checked by $(& $program -v 2>&1): exit code $code, $($said[0])"
   }
   Pop-Location
 }
