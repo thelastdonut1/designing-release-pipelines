@@ -1,0 +1,58 @@
+# Installs, upgrades, breaks and kills real Inno Setup and NSIS installers of a made-up program, on machines that are thrown away afterwards.
+name: try desktop installers
+on:
+  push:
+    branches: [try/desktop-tools]
+    paths: [hosted/desktop_tools/**, .github/workflows/try-desktop-installers.yml, "!hosted/desktop_tools/*pyinstaller*", "!hosted/desktop_tools/*compilers*"]
+permissions:
+  contents: read
+concurrency:
+  group: try-desktop-installers
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+defaults:
+  run:
+    working-directory: hosted/desktop_tools
+jobs:
+  inno:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python try_inno.py
+      - run: python kill_installers.py inno 40
+        if: always()
+      - run: python disk_full.py inno
+        if: always()
+      - run: python twice.py inno
+        if: always()
+  nsis:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: NSIS, where the image doesn't have it
+        if: matrix.os == 'windows-2025'
+        working-directory: .
+        run: choco install nsis --yes --no-progress
+      - run: python try_nsis.py
+      - run: python kill_installers.py nsis 40
+        if: always()
+      - run: python disk_full.py nsis
+        if: always()
+      - run: python twice.py nsis
+        if: always()
