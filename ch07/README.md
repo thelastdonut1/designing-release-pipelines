@@ -72,7 +72,7 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 **Testing an installer**
 
-- `gate.py`: tries a finished installer on a machine that has never seen it, and lists every reason not to publish it. Made to be copied; windows/gate_msi.py, setup_exe/gate_larkspur.py and gate_deb.py use it.
+- `gate.py`: tries a finished installer on a machine that has never seen it, and lists every reason not to publish it. Made to be copied; windows/gate_msi.py, setup_exe/gate_larkspur.py and gate_deb.py use it. `python gate.py watch 600` prints what the machine changes by itself.
 - `gate_deb.py`: puts five .deb packages through the gate, one of them fit to publish. Needs dpkg; not as root.
 - `windows/gate_msi.py`: puts .msi packages through it. Windows, as an administrator, on a machine that you can lose.
 - `setup_exe/gate_larkspur.py`, `setup_exe/larkspur.py`: puts a setup.exe through it: a Python program, packed with PyInstaller, in an Inno Setup installer. Windows, on a machine that you can lose.

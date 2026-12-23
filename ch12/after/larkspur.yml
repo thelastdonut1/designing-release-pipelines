@@ -24,7 +24,7 @@ jobs:
 
   build:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04 # by number, because `ubuntu-latest` moves (Chapter 3)
     timeout-minutes: 30 # GitHub's own limit is 360 (Chapter 13)
     permissions:
       contents: read
@@ -151,14 +151,13 @@ jobs:
           role-to-assume: arn:aws:iam::123456789012:role/larkspur-publish
           aws-region: us-east-2
       - run: | # each name once, then a look at what is stored (Chapter 4)
-          cd dist
-          ls -- * # an empty folder stops the job here
-          for file in *; do
+          ls -- dist/* # an empty folder stops the job here
+          for file in dist/*; do
             aws s3api put-object --bucket larkspur-releases --if-none-match "*" \
-              --key "releases/$VERSION/$file" --body "$file" || true
+              --key "releases/$VERSION/${file##*/}" --body "$file" || true
           done
-          aws s3 cp "s3://larkspur-releases/releases/$VERSION/" ../stored/ --recursive
-          diff -r . ../stored
+          aws s3 cp "s3://larkspur-releases/releases/$VERSION/" stored/ --recursive
+          diff -r dist stored
       - run: | # the pointer moves last, and only to the newest version
           newest="$(aws s3 ls s3://larkspur-releases/releases/ |
             awk '{print $2}' | sort -V | tail -n 1)"
@@ -170,10 +169,9 @@ jobs:
             echo "latest.json stays as it is, because the newest release is $newest"
           fi
       - run: | # the papers go into a store of their own, in the same way (Chapter 10)
-          cd evidence
-          find * -type f | while read -r file; do
+          find evidence -type f | while read -r file; do
             aws s3api put-object --bucket larkspur-evidence --if-none-match "*" \
-              --key "$VERSION/$GITHUB_RUN_ID/$file" --body "$file" || true
+              --key "$VERSION/$GITHUB_RUN_ID/${file#evidence/}" --body "$file" || true
           done
-          aws s3 cp "s3://larkspur-evidence/$VERSION/$GITHUB_RUN_ID/" ../filed/ --recursive
-          diff -r . ../filed
+          aws s3 cp "s3://larkspur-evidence/$VERSION/$GITHUB_RUN_ID/" filed/ --recursive
+          diff -r evidence filed

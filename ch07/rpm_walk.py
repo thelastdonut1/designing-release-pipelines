@@ -2,9 +2,10 @@
 
     python rpm_walk.py          needs rpm and rpmbuild (Fedora: rpm-build; Debian and Ubuntu: rpm)
 
-Everything happens in a private folder with a package database of its own. The number behind each script is how many
-versions of the package will be left when RPM is done with that package. Two scripts fail on purpose: the last one of 2.4.2,
-when its files are in place, and the first one of 2.4.3, before there are any.
+Everything happens in a private folder with a package database of its own. rpm accepts our unsigned packages, and leaves out
+plugins: with them, Ubuntu's RPM 6 gives each script a /tmp of its own, without our folder in it. The number behind each
+script is how many versions of the package will be left when RPM is done with that package. Two scripts fail on purpose: the
+last one of 2.4.2, when its files are in place, and the first one of 2.4.3, before there are any.
 """
 import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -38,8 +39,10 @@ def build(work: Path, version: str, fails: str = "") -> Path:
 
 def rpm(work: Path, title: str, *command):
     (work / "diary").unlink(missing_ok=True)
-    done = subprocess.run(["rpm", "--dbpath", work / "database", "--nodeps", *command], capture_output=True, text=True)
+    done = subprocess.run(["rpm", "--dbpath", work / "database", "--nodeps", "--nosignature", "--noplugins", *command], capture_output=True, text=True)
     print(f"\n{title}   (rpm exit code {done.returncode})")
+    if not (work / "diary").exists():
+        sys.exit("  no script has run. rpm said: " + done.stderr.replace(str(work), "").strip())
     for line in (work / "diary").read_text().splitlines():
         version, script, count, disk = line.split()
         print(f"  {version} {script:9} {count}   program on disk: {disk}")

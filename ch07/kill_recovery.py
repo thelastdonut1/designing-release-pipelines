@@ -44,7 +44,7 @@ def at_random(start, end, times):
         fresh(machine, STATES[start])
         with subprocess.Popen(command, cwd=HERE, stdout=subprocess.PIPE, text=True) as child:
             child.stdout.readline()
-            time.sleep(random.uniform(0, 0.03))
+            time.sleep(random.uniform(0, 0.3 if os.name == "nt" else 0.03))    # one round takes longer on Windows
             child.kill()                                    # kill -9, or TerminateProcess on Windows
         run("recover", start, end, machine)
         ends[end_state(start, end)] += 1
