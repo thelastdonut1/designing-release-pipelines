@@ -112,7 +112,9 @@ Section
     !insertmacro Refuse 2 "The new version couldn't be put in place."
   ${EndIf}
 
-  CreateShortcut "$SMPROGRAMS\Larkspur.lnk" "$INSTDIR\larkspur.exe"
+  ; Writing over the old shortcut would leave it empty for a few milliseconds. So the new one gets another name first, and then takes its place.
+  CreateShortcut "$SMPROGRAMS\Larkspur.new.lnk" "$INSTDIR\larkspur.exe"
+  System::Call 'kernel32::MoveFileEx(t "$SMPROGRAMS\Larkspur.new.lnk", t "$SMPROGRAMS\Larkspur.lnk", i 1)'
   WriteRegStr HKLM "${KEY}" "DisplayName" "Larkspur"
   WriteRegStr HKLM "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
@@ -138,6 +140,7 @@ Section Uninstall
   ${EndIf}
   RMDir /r "$INSTDIR.setup-old"
   Delete "$SMPROGRAMS\Larkspur.lnk"
+  Delete "$SMPROGRAMS\Larkspur.new.lnk"
   DeleteRegKey HKLM "Software\Larkspur"
   DeleteRegKey HKLM "${KEY}"
 SectionEnd

@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [Beside, Swap]
+        tool: [Swap]                                           # Beside is done, run 51363976674
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45

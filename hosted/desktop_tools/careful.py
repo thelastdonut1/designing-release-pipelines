@@ -81,4 +81,6 @@ class Swap:
 
     @staticmethod
     def left_over():
-        return [f"folder {name}" for name in ("Larkspur.setup-new", "Larkspur.setup-ready", "Larkspur.setup-old") if HOME.with_name(name).exists()]
+        waiting = [menu / "Larkspur.new.lnk" for menu in larkspur.MENUS.values()]
+        return ([f"folder {name}" for name in ("Larkspur.setup-new", "Larkspur.setup-ready", "Larkspur.setup-old") if HOME.with_name(name).exists()]
+                + [link.name for link in waiting if link.exists()])
