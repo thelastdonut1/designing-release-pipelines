@@ -1,0 +1,32 @@
+# Only on the branch try/larkspur, and deleted with it: chapter 14's pipeline, killed at every moment that can leave a trace.
+name: try-larkspur
+
+on:
+  push:
+    branches: [try/larkspur]
+
+permissions:
+  contents: read
+
+jobs:
+  kill:
+    name: Killed at every moment on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet --require-hashes -r ch14/pipeline/requirements.lock
+      - name: Killed at every moment
+        working-directory: ch14
+        env:
+          EVERY_MOMENT: "1"
+        run: python -m unittest discover -v -s tests -k every_moment
