@@ -1,0 +1,15 @@
+# Broken on purpose. Does GitHub complain about a file that this push doesn't start?
+name: broken
+
+on:
+  push:
+    tags: ["never-*"]
+
+permissions: {}
+
+jobs:
+  nothing:
+    runs-on: ubuntu-24.04
+    no-such-key: true
+    steps:
+      - run: "true"

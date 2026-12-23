@@ -1,0 +1,264 @@
+# Made from release.yml by derive.py: a rehearsal that can't publish anything.
+name: Rehearsal
+run-name: Rehearsal of a release, without a tag
+
+on:
+  push:
+    branches: [try/larkspur-release]
+
+permissions: {}                     # a job gets what it asks for below, and nothing else
+
+cache-mode: none                    # no caches, so nothing from another run gets in
+
+concurrency:                        # the same tag pushed twice: one run after the other
+  group: release-${{ github.ref }}
+  cancel-in-progress: false         # never stop a release halfway
+
+defaults:
+  run:
+    shell: bash                     # everywhere, and a step stops at the first failure
+
+env:
+  TAG: v2.4.1
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  guard:
+    name: Is there a gate?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read                # the same two as in the job check
+      actions: read                 # read how the environments are protected
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: What do the settings say?
+        run: |
+          for environment in beta stable; do
+            gh api "repos/$GH_REPO/environments/$environment" --jq '"\(.name):",
+              (.protection_rules[] | select(.type == "required_reviewers") |
+                "  asks \([.reviewers[].reviewer.login] | join(", ")), prevents self-review: \(.prevent_self_review)"),
+              "  administrators can bypass it: \(.can_admins_bypass)",
+              "  limits: \(.deployment_branch_policy)"' || true
+            gh api "repos/$GH_REPO/environments/$environment/deployment-branch-policies" \
+              --jq '.branch_policies[] | "  lets in: \(.type) \(.name)"' || true
+          done
+          for id in $(gh api "repos/$GH_REPO/rulesets" --jq '.[].id'); do
+            gh api "repos/$GH_REPO/rulesets/$id" --jq '"ruleset \(.name), \(.enforcement), for each \(.target) like" +
+              " \(.conditions.ref_name.include): \([.rules[].type] | join(", "))"'
+          done
+      - name: Will somebody be asked?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/evidence     # settings change, so keep what they were on this day
+          for environment in beta stable; do
+            settings="out/evidence/environment-$environment.json"
+            gh api "repos/$GH_REPO/environments/$environment" > "$settings" || true
+            asks='any(.protection_rules[]?; .type == "required_reviewers")'
+            if ! jq --exit-status "$asks" "$settings"; then
+              echo "::error::The environment $environment has no required reviewers."
+              exit 1
+            fi
+          done
+  check:
+    name: May this become a release?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read                # check out the code, look for an earlier release
+      actions: read                 # read how the environments are protected
+    steps:
+      - name: Are signatures possible here?
+        if: ${{ github.event.repository.private && vars.ENTERPRISE_CLOUD != 'true' }}
+        run: |
+          echo "::error::Attestations in a private repository need Enterprise Cloud." \
+            "If you have it, set the repository variable ENTERPRISE_CLOUD to true."
+          exit 1
+      - name: Will somebody be asked?
+        continue-on-error: true   # only here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/evidence     # settings change, so keep what they were on this day
+          for environment in beta stable; do
+            settings="out/evidence/environment-$environment.json"
+            gh api "repos/$GH_REPO/environments/$environment" > "$settings" || true
+            asks='any(.protection_rules[]?; .type == "required_reviewers")'
+            if ! jq --exit-status "$asks" "$settings"; then
+              echo "::error::The environment $environment has no required reviewers."
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-settings      # assemble takes everything that is called built-...
+          path: out
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Is the number free?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          taken=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          if grep --line-regexp --fixed-strings "$TAG" <<< "$taken"; then
+            echo "::error::$TAG is public already. Leave it, and use another number."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git tag "$TAG"         # in this copy only. Nothing is pushed
+      - name: Do the tag, the commit and the program agree?
+        run: python3 -m pipeline release "${TAG#v}" --until check
+
+  build:
+    name: Build for ${{ matrix.platform }}
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, platform: linux-x64 }
+          - { runner: windows-2025, platform: win-x64 }
+          - { runner: macos-15, platform: macos-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read                # this job runs other people's code: it gets no more
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git tag "$TAG"         # in this copy only. Nothing is pushed
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17   # exact, and one that exists for all three systems
+      - name: Build, test and describe
+        timeout-minutes: 10
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          python -m pipeline release "${TAG#v}" --until describe --build "$GITHUB_RUN_ID"
+          mkdir -p out/evidence
+          mv "work/runs/${TAG#v}/files" out/files
+          mv "work/runs/${TAG#v}/progress.json" "out/evidence/progress-$PLATFORM.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-${{ matrix.platform }}
+          path: out
+          if-no-files-found: error
+          overwrite: true           # when this job is run again
+          retention-days: 7         # only on its way to the next job
+
+  assemble:
+    name: Make one release of three builds, and sign it
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read                # check out pipeline/manifest.py
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: built-*
+          path: release
+          merge-multiple: true
+      - name: Count, compare and tie together
+        run: |
+          python3 -m pipeline.manifest make release/files "${TAG#v}" "$GITHUB_SHA" \
+            "$GITHUB_RUN_ID" linux-x64 macos-arm64 win-x64
+          mv release/files/*.test.json release/evidence/    # the manifest has their hashes
+      - name: Pack the evidence
+        # GitHub deletes this run after 90 days, or whatever the repository says. What has
+        # to last goes into one zip: the test reports, what every step said, the settings
+        # that the check job saw, and the signature. This project is public, and so are its
+        # logs, so the zip goes on the release page. If yours isn't, send it to a private
+        # store that can't delete (chapters 4 and 10 of the book).
+        #
+        # The build jobs filled that folder. If Python looked for its modules in there, a
+        # struct.py from a bad library would run in the job that signs. So: -I, and no cd.
+        run: |
+          python3 -I -m zipfile -c "release/files/larkspur-${TAG#v}-evidence.zip" \
+            release/evidence/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/files
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 35        # an approval may take 30 days, and publish needs this
+
+  draft:
+    name: Read what the real job would upload
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: files
+      - name: Check the files as the real job does
+        run: python3 -m pipeline.manifest check files
+      - name: What is in the evidence
+        run: |
+          (cd files && sha256sum -- *) | wc -l
+          mkdir evidence && python3 -m zipfile -e files/larkspur-*-evidence.zip evidence
+          (cd evidence && wc -c -- *)
+          cat evidence/environment-beta.json
+      - name: Fail the first time
+        run: test "$GITHUB_RUN_ATTEMPT" -gt 1
+
+  publish:
+    needs: draft
+    if: false
+    runs-on: ubuntu-24.04
+    steps: [{ run: "true" }]
+
+  look:
+    needs: publish
+    runs-on: ubuntu-24.04
+    steps: [{ run: "true" }]
+
+  promote:
+    needs: look
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: try-move-latest
+      queue: max
+    steps: [{ run: "true" }]
+
+  stopped:
+    name: What to do now
+    needs: [check, build, assemble, draft, publish, look, promote]
+    if: >-
+      ${{ always() && (contains(needs.*.result, 'failure') ||
+      contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Write it on the summary page
+        env:
+          PUBLISH: ${{ needs.publish.result }}
+        run: |
+          case "$PUBLISH" in
+            success) echo "**$TAG is public.** Don't delete it: somebody may have it" \
+              "already. Repair what is in the way, or release a newer version." ;;
+            skipped) echo "**Nothing was published this time.** The tag $TAG is public," \
+              "so a repair that needs another commit needs another number too." ;;
+            *) echo "**$TAG may be public.** Look at the release page first." ;;
+          esac >> "$GITHUB_STEP_SUMMARY"
+          echo "To go on, press *Re-run failed jobs*. *Re-run all jobs* would delete the" \
+            "files that this run has built." >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"      # only here: to have it in the log
