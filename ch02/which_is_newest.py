@@ -18,9 +18,10 @@ ENV = os.environ | {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
 
 
 def run(*command: str, stdin: str = "", cwd: str | None = None) -> str:
-    if not shutil.which(command[0]):
+    program = shutil.which(command[0])
+    if not program:
         raise LookupError(command[0] + " is not installed")
-    done = subprocess.run(command, input=stdin, cwd=cwd, env=ENV, capture_output=True, text=True)
+    done = subprocess.run([program, *command[1:]], input=stdin, cwd=cwd, env=ENV, capture_output=True, text=True)
     if done.returncode:
         raise ValueError((done.stderr or done.stdout).strip().splitlines()[-1])
     return done.stdout
@@ -54,7 +55,10 @@ def by_pairs(compare):
 
 
 def gnu_sort(versions: list[str]) -> list[str]:
-    return run("sort", "-V", stdin="\n".join(versions) + "\n").split()
+    try:
+        return run("sort", "-V", stdin="\n".join(versions) + "\n").split()
+    except ValueError:                                     # Windows has a sort of its own
+        raise LookupError("this system's sort doesn't know -V")
 
 
 def git_tags(*options: str):

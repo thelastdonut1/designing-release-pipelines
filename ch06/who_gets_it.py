@@ -21,6 +21,9 @@ import zipfile
 from pathlib import Path
 
 PUBLISHED = ("2.4.0", "2.4.1")
+NPM = [shutil.which("npm") or "npm"]
+if os.name == "nt":                        # npm is a script for cmd.exe there, and cmd.exe swallows the ^ in ^2.4.0
+    NPM = ["node", str(Path(NPM[0]).parent / "node_modules" / "npm" / "bin" / "npm-cli.js")]
 
 
 def tarball(version):
@@ -69,7 +72,7 @@ def npm(candidate, *requests):
     for want in requests:
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "package.json").write_text('{"name": "customer", "version": "1.0.0"}')
-            subprocess.run([shutil.which("npm"), "install", want, "--no-audit", "--no-fund",
+            subprocess.run([*NPM, "install", want, "--no-audit", "--no-fund",
                             f"--registry={url}/", f"--cache={tmp}/cache"],
                            cwd=tmp, env=env, capture_output=True)
             got = Path(tmp) / "node_modules" / "larkspur" / "package.json"
@@ -97,7 +100,7 @@ def pip(candidate, *requests):
 
 
 if __name__ == "__main__":
-    shown = [shutil.which("npm"), "--version"], [sys.executable, "-m", "pip", "--version"]
+    shown = [*NPM, "--version"], [sys.executable, "-m", "pip", "--version"]
     print("npm", subprocess.run(shown[0], capture_output=True, text=True).stdout.strip())
     for name in ("2.5.0", "2.5.0-rc.1"):
         npm(name, "larkspur", "larkspur@^2.4.0", "larkspur@^2.4.2", "larkspur@beta")

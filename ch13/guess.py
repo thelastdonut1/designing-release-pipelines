@@ -52,7 +52,8 @@ def main(repo, name, *wanted):
             if tool != "bdist_wheel" or version not in tags:
                 continue
             guess = newest_on(setuptools, moment)
-            drill.run("git", "clone", "-q", "--branch", version, "--depth", "1", mirror.as_uri(), src).check_returncode()
+            drill.run("git", "-c", "core.autocrlf=false", "clone", "-q", "--branch", version, "--depth", "1",
+                      mirror.as_uri(), src).check_returncode()
             drill.put_back(shipped, src)
             ours = drill.build(src, work / "out", f"wheel=={number}\nsetuptools=={guess}")
             verdict = drill.compare(ours, shipped)

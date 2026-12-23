@@ -24,6 +24,16 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def program(version):
+    """The whole toolchain: something that answers `rustc --version`. Windows can't start a script, so there we compile one."""
+    if not WIN:
+        return f"#!/bin/sh\necho rustc {version}\n".encode()
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "fake.rs").write_text(f'fn main() {{ println!("rustc {version}"); }}\n')
+        subprocess.run(["rustc", "fake.rs"], cwd=tmp, check=True)
+        return (Path(tmp) / "fake.exe").read_bytes()
+
+
 def package(version):
     """A tarball in the layout rustup expects, holding one file: bin/rustc."""
     top = f"rustc-{version}-{HOST}"
@@ -32,7 +42,7 @@ def package(version):
         "rust-installer-version": b"3\n",
         "components": b"rustc\n",
         "rustc/manifest.in": f"file:bin/{exe}\n".encode(),
-        f"rustc/bin/{exe}": f"#!/bin/sh\necho rustc {version}\n".encode(),
+        f"rustc/bin/{exe}": program(version),
     }
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as tar:

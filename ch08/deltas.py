@@ -8,7 +8,8 @@ import io, os, shutil, subprocess, sys, tarfile, tempfile, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RUNTIME = Path(shutil.which("node")).resolve()
+NODE = Path(shutil.which("node")).resolve()
+RUNTIME = max([NODE, *NODE.parent.parent.glob("lib/libnode*")], key=lambda file: file.stat().st_size)   # Homebrew splits it
 SCRIPTS = Path(os.environ["NODE_MODULES"]) / "app-builder-lib" / "dist"
 
 

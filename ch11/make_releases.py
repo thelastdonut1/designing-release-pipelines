@@ -25,7 +25,9 @@ def stand_in(version):
     path = HERE / "dist" / f"larkspur-{version}-win-x64.zip"
     path.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
-        z.writestr(zipfile.ZipInfo("larkspur/larkspur.py"), f"print('Larkspur {version}')\n")
+        entry = zipfile.ZipInfo("larkspur/larkspur.py")
+        entry.create_system = 3                 # Python writes 0 here on Windows
+        z.writestr(entry, f"print('Larkspur {version}')\n")
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 

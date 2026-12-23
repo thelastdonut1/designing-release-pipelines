@@ -35,9 +35,9 @@ with tempfile.TemporaryDirectory() as folder:
         run(sys.executable, "-m", "larkspur", "--version")
 
     (source / "larkspur").mkdir()
-    (source / "larkspur" / "__main__.py").write_text(PROGRAM)
-    (source / "version.txt").write_text("2.4.1\n")
-    (source / ".gitignore").write_text("larkspur/_version.py\n")
+    (source / "larkspur" / "__main__.py").write_text(PROGRAM, newline="\n")
+    (source / "version.txt").write_text("2.4.1\n", newline="\n")
+    (source / ".gitignore").write_text("larkspur/_version.py\n", newline="\n")
     for command in (("init", "-q", "-b", "main"), ("add", "."), ("commit", "-q", "-m", "Larkspur 2.4.1")):
         subprocess.run(["git", *command], cwd=source, env=ENV, check=True)
 

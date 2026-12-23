@@ -5,6 +5,7 @@
     curl -o data/att-semver-7.8.6.json https://registry.npmjs.org/-/npm/v1/attestations/semver@7.8.6
 """
 import json, logging
+from pathlib import Path
 from sigstore.errors import VerificationError
 from sigstore.models import Bundle
 from sigstore.verify import Verifier, policy
@@ -14,7 +15,7 @@ GITHUB = "https://token.actions.githubusercontent.com"
 
 
 def record(path: str) -> Bundle:
-    return Bundle.from_json(json.dumps(json.load(open(path))["attestations"][1]["bundle"]))
+    return Bundle.from_json(json.dumps(json.loads(Path(path).read_bytes())["attestations"][1]["bundle"]))
 
 
 records = {"sigstore 5.0.3": record("data/att-5.0.3.json"), "semver 7.8.6": record("data/att-semver-7.8.6.json")}

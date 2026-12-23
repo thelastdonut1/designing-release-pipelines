@@ -3,14 +3,14 @@
 Run make_release.py first. The last column needs a scan of the unpacked zip with OWASP blint 4.2.0:
     blint sbom -q -i out/unpacked/lib -o out/blint.cdx.json
 """
-import json, subprocess, sys
+import json, shutil, subprocess, sysconfig
 from pathlib import Path
 
 import make_release, parts
 
 OUT = Path(__file__).parent / "out"
 product = next((OUT / "release").glob("*.zip"))
-tool = Path(sys.executable).parent / "cyclonedx-py"
+tool = shutil.which("cyclonedx-py", path=sysconfig.get_path("scripts"))
 
 
 def entries(sbom: dict) -> list:

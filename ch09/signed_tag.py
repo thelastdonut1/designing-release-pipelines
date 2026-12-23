@@ -6,7 +6,8 @@ import os, subprocess, tempfile
 from pathlib import Path
 
 home = Path(tempfile.mkdtemp())
-env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GNUPGHOME": str(home / "keys")}
+env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GNUPGHOME": "../keys"}
+# (The keys are named as seen from repo, because the gpg that comes with Git for Windows can't read C:\\...)
 (home / "keys").mkdir(mode=0o700)
 (home / "repo").mkdir()
 
@@ -35,4 +36,4 @@ print("v2.3.0's tag as v2.4.1: exit", run("git", "verify-tag", "v2.4.1", check=F
 print("asked for, signed as:  ", run("git", "for-each-ref", "--format=%(refname:short) %(tag)", "refs/tags/v2.4.1")[1])
 run("git", "tag", "-f", "v2.4.1", "HEAD")
 print("moved without a key:   exit", run("git", "verify-tag", "v2.4.1", check=False)[0])
-subprocess.run(["gpgconf", "--kill", "all"], env=env)
+subprocess.run(["gpgconf", "--kill", "all"], cwd=home / "repo", env=env)

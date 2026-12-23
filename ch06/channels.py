@@ -9,6 +9,7 @@ import io
 import json
 import os
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -36,8 +37,18 @@ def create(path, data):
         temp.unlink()
 
 
+def patiently(action, *args):
+    """Windows won't replace a file that somebody has open, or open one that is being replaced. That passes."""
+    for _ in range(500):
+        try:
+            return action(*args)
+        except PermissionError:
+            time.sleep(0.01)
+    return action(*args)
+
+
 def replace(path, data):
-    os.replace(write_beside(path, data), path)
+    patiently(os.replace, write_beside(path, data), path)
 
 
 def build(version, settings=LIVE):
@@ -45,7 +56,9 @@ def build(version, settings=LIVE):
     with zipfile.ZipFile(out, "w") as z:
         for name, text in (("larkspur.py", f"print('Larkspur {version}')\n"),
                            ("settings.json", json.dumps(settings))):
-            z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), text)
+            entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            entry.create_system = 3                        # the same bytes on Windows (Chapter 3)
+            z.writestr(entry, text)
     return out.getvalue()
 
 
@@ -72,7 +85,7 @@ class Channel:
         self.log = self.shelf / "history" / name           # one numbered file per move
 
     def now(self):
-        return json.loads(self.pointer.read_text()) if self.pointer.exists() else None
+        return json.loads(patiently(self.pointer.read_text)) if self.pointer.exists() else None
 
     def history(self):
         return [json.loads(p.read_text()) for p in sorted(self.log.glob("*.json"))]

@@ -23,7 +23,10 @@ def build(home: Path, source: Path, output: str, command: list[str], how: dict) 
         subprocess.run(command, cwd=root, env={**os.environ, **how["env"]}, check=True, stdout=subprocess.DEVNULL)
     finally:
         os.umask(before)
-    return (root / output).read_bytes()
+    made = root / output
+    if os.name == "nt" and not made.exists():
+        made = made.with_name(made.name + ".exe")        # compilers add the ending by themselves there
+    return made.read_bytes()
 
 
 def only_in(a: bytes, b: bytes, limit: int = 4) -> list[str]:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 ALL = ("order", "time", "user", "path")
+PROGRAM = "larkspur.exe" if os.name == "nt" else "larkspur"      # gcc adds the ending by itself
 
 
 def differing(a: bytes, b: bytes) -> list[int]:
@@ -25,7 +26,7 @@ def build_as(who: str, home: Path, fixes, cc: str, change=None) -> bytes:
     code = (f"import sys; sys.path.insert(0, {str(root)!r}); from pathlib import Path; import build;"
             f"build.build(Path({str(root)!r}), {tuple(fixes)!r}, {cc!r})")
     subprocess.run([sys.executable, "-B", "-c", code], check=True, env=env)
-    return (root / "larkspur").read_bytes()
+    return (root / PROGRAM).read_bytes()
 
 
 def next_second():
@@ -53,7 +54,7 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as t:
             build_as("ana", Path(t), (), o.cc)
             for word in ("--version", "pakc"):
-                r = subprocess.run([Path(t) / "ana" / "larkspur" / "larkspur", word], capture_output=True, text=True)
+                r = subprocess.run([Path(t) / "ana" / "larkspur" / PROGRAM, word], capture_output=True, text=True)
                 print(f"$ larkspur {word}\n{(r.stdout + r.stderr).replace(t, '...')}")
         sys.exit()
     with tempfile.TemporaryDirectory() as t:

@@ -29,7 +29,7 @@ if __name__ == "__main__":
                 before = os.umask(umask)
                 folder = Path(t) / who
                 folder.mkdir()
-                (folder / "app.py").write_text("print('hello')\n")
+                (folder / "app.py").write_text("print('hello')\n", newline="\n")
                 os.umask(before)
                 seen.append(hashlib.sha256(make(folder, Path(t) / f"{who}.zip").read_bytes()).hexdigest()[:12])
                 time.sleep(2.1)
