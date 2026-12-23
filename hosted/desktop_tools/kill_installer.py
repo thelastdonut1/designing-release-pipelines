@@ -19,7 +19,7 @@ Run it as an administrator, and only on a machine that you can throw away. Close
 installation. First we watch the upgrade, to learn when it makes its first change and its last. The kills are spread
 evenly between the two. A kill ends the installer with everything that it has started, and nothing gets to clean up.
 """
-import collections, ctypes, fnmatch, hashlib, json, os, shutil, subprocess, sys, time, winreg
+import collections, contextlib, ctypes, fnmatch, hashlib, json, os, shutil, subprocess, sys, time, winreg
 from ctypes import wintypes
 from pathlib import Path
 
@@ -65,18 +65,17 @@ def finish(command: str) -> int:
 
 def versions(name: str) -> str:
     """What Windows' list of installed programs says."""
-    found = []
+    found = set()
     for root, view in ((winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY), (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_32KEY),
                        (winreg.HKEY_CURRENT_USER, 0)):
-        with winreg.OpenKey(root, UNINSTALL, 0, winreg.KEY_READ | view) as keys:
-            for n in range(winreg.QueryInfoKey(keys)[0]):
-                with winreg.OpenKey(keys, winreg.EnumKey(keys, n)) as key:
-                    try:
-                        if winreg.QueryValueEx(key, "DisplayName")[0].startswith(name):
-                            found.append(winreg.QueryValueEx(key, "DisplayVersion")[0])
-                    except OSError:
-                        pass
-    return ", ".join(sorted(set(found))) or "nothing"
+        with contextlib.suppress(FileNotFoundError):             # a user who has installed nothing for himself has no such list
+            with winreg.OpenKey(root, UNINSTALL, 0, winreg.KEY_READ | view) as keys:
+                for n in range(winreg.QueryInfoKey(keys)[0]):
+                    with contextlib.suppress(OSError):           # an entry without a name, or one that has just gone
+                        with winreg.OpenKey(keys, winreg.EnumKey(keys, n)) as key:
+                            if winreg.QueryValueEx(key, "DisplayName")[0].startswith(name):
+                                found.add(winreg.QueryValueEx(key, "DisplayVersion")[0])
+    return ", ".join(sorted(found)) or "nothing"
 
 
 def contents(folder: Path, ignore: list) -> dict:

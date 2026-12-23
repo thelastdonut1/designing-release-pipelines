@@ -8,9 +8,6 @@ on:
             .github/workflows/try-desktop-extras.yml]
 permissions:
   contents: read
-concurrency:
-  group: try-desktop-extras
-  cancel-in-progress: true
 env:
   PYTHONUTF8: "1"
   PYTHONUNBUFFERED: "1"
@@ -40,6 +37,7 @@ jobs:
           Expand-Archive innounp.zip innounp
       - run: python looking.py innounp
   waiting:
+    if: contains(github.event.head_commit.message, 'waiting')
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +81,7 @@ jobs:
           "ISCC=C:\Inno7\ISCC.exe" >> $env:GITHUB_ENV
       - run: python try_inno.py
   restart:
+    if: contains(github.event.head_commit.message, 'restart')
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
