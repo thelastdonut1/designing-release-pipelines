@@ -12,8 +12,7 @@ from pathlib import Path
 
 def written_by_a_shell(file: str) -> str:
     """Text from a file made with ">". That is UTF-8, except in Windows PowerShell 5, which writes UTF-16."""
-    data = Path(file).read_bytes()
-    return data.decode("utf-16" if data[:2] == b"\xff\xfe" else "utf-8")
+    return Path(file).read_text("utf-16" if Path(file).read_bytes()[:2] == b"\xff\xfe" else "utf-8")
 
 
 found = re.findall(r"refs/tags/(v(\d+)\.(\d+)\.(\d+))$", written_by_a_shell(sys.argv[1]), re.M)

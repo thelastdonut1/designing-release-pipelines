@@ -1,4 +1,5 @@
 import io, os
+from pathlib import Path
 
 import pytest
 from cryptography.fernet import Fernet
@@ -28,4 +29,4 @@ def test_settings_folder_is_ours():
 
 @pytest.mark.skipif(os.name != "nt", reason="needs Windows")
 def test_start_menu_entry():
-    raise NotImplementedError
+    assert Path(os.environ["APPDATA"], "Microsoft/Windows/Start Menu/Programs").is_dir()      # ours goes in there

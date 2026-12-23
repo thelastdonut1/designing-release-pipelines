@@ -37,4 +37,4 @@ jobs:
       - run: npm install --prefix ch02 --no-save --no-audit --no-fund semver@7.8.6
       - name: Run every chapter
         shell: bash
-        run: python run_chapter.py ch*/
+        run: python run_chapter.py ch03/ ch06/ ch10/

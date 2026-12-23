@@ -8,7 +8,7 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 **What is in it**
 
-- `product/`: the made-up product: a small program with real libraries, and one library copied in with its licence.
+- `product/`: the made-up product: a small program with real libraries, and one library copied in with its license.
 - `make_release.py`: builds the product twice, collects the evidence and seals the folder. Run it first. Needs `cyclonedx-bom`, `pytest`, `pip-audit`, `cryptography`, Git and the network; use a virtual environment, see its first lines.
 - `parts.py`: the parts list: what the generator saw, plus what it could not see.
 - `who_lists_what.py`: one product, several parts lists.
@@ -20,7 +20,7 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 **The list that has to ship**
 
-- `notices.py`: does the licence text in the zip cover what the parts list names?.
+- `notices.py`: does the license text in the zip cover what the parts list names?.
 
 **One list, one signature**
 
