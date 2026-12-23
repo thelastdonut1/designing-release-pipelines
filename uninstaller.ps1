@@ -27,5 +27,31 @@ if (Test-Path larkspur-2.4.1-setup.exe) {
     $s = Get-AuthenticodeSignature $file.FullName; "installed: $($file.Name) is $($s.Status), $($s.SignerCertificate.Subject)"
   }
 }
+
+# The line of the job `pack`, with Chapter 7's script and a program that has been signed.
+Set-Location (New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\pack"); New-Item -ItemType Directory -Force dist | Out-Null
+Copy-Item "$env:GITHUB_WORKSPACE\ch07\larkspur.iss" .; Copy-Item "$env:RUNNER_TEMP\signing\app.exe" dist\larkspur.exe
+& $signtool sign /q /fd sha256 /sha1 $certificate.Thumbprint dist\larkspur.exe
+$env:VERSION = '2.4.1'
+iscc /O. "/DVersion=$env:VERSION" /DBuilt=dist larkspur.iss | Select-Object -Last 2
+"`npack: exit code $LASTEXITCODE, $((Get-ChildItem larkspur-*-setup.exe).Name)"
+Start-Process ".\larkspur-$env:VERSION-setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+foreach ($file in Get-ChildItem "$env:ProgramFiles*\Larkspur" -Recurse -Filter *.exe) { "installed: $($file.FullName) is $((Get-AuthenticodeSignature $file.FullName).Status)" }
+
+# The same script with a signed uninstaller, for two releases in a row, and then without its line VersionInfoVersion.
+$lines = Get-Content larkspur.iss
+foreach ($kind in 'as in Chapter 7', 'without VersionInfoVersion') {
+  $folder = New-Item -ItemType Directory -Force ($kind -replace ' ', '-'); Copy-Item dist $folder -Recurse; Push-Location $folder
+  $lines | Where-Object { $kind -ne 'without VersionInfoVersion' -or $_ -notmatch '^VersionInfoVersion' } |
+    ForEach-Object { $_; if ($_ -eq '[Setup]') { 'SignedUninstaller=yes'; 'SignedUninstallerDir=.' } } | Set-Content larkspur.iss
+  foreach ($version in '2.4.1', '2.4.1', '2.5.0') {
+    iscc /Q /O. "/DVersion=$version" /DBuilt=dist larkspur.iss 2>&1 | Out-Null
+    "$kind, $version`: exit code $LASTEXITCODE, uninstallers here: $((Get-ChildItem uninst-*).Count)"
+    foreach ($file in Get-ChildItem uninst-* | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }) {
+      & $signtool sign /q /fd sha256 /sha1 $certificate.Thumbprint $file.FullName
+    }
+  }
+  Pop-Location
+}
 Get-ChildItem Cert:\LocalMachine\Root | Where-Object Thumbprint -eq $certificate.Thumbprint | Remove-Item
 exit 0
