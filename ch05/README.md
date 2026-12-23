@@ -8,6 +8,7 @@ The programs in the order of the chapter's sections. If one needs more than Pyth
 
 **Half a release, on the record**
 
+- `pypi_window.py`: how long was a release on PyPI only half there? `python pypi_window.py name==version`. Needs the network.
 - `pip_window.py`: what pip does with a release that is half there. Uses pip, without a network.
 
 **One write that counts**

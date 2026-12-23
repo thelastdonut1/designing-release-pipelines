@@ -1,4 +1,6 @@
 {
   "drill.py": "builds somebody else's packages again, so run it by hand, see its first lines",
-  "guess.py": "builds somebody else's packages again, so run it by hand, see its first lines"
+  "guess.py": "builds somebody else's packages again, so run it by hand, see its first lines",
+  "dark_steps.py": "needs a workflow file, see its first lines",
+  "archives.py": "needs two archives, see its first lines"
 }

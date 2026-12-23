@@ -2,9 +2,17 @@
 
 The programs in the order of the chapter's sections. If one needs more than Python 3.11 or later, its line says so.
 
+**At the start of the chapter**
+
+- `archives.py`: what is the difference between two archives of what should be one release? Give it both.
+
 **A rehearsal stops where the risk starts**
 
 - `bad_day.py`: a registry that misbehaves, with one port for each fault. Takes about a minute.
+
+**Steps that only run on release day**
+
+- `dark_steps.py`: which steps of a workflow run only when a tag is pushed? Give it a workflow file.
 
 **Dying in the middle**
 
