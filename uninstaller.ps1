@@ -38,18 +38,26 @@ iscc /O. "/DVersion=$env:VERSION" /DBuilt=dist larkspur.iss | Select-Object -Las
 Start-Process ".\larkspur-$env:VERSION-setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
 foreach ($file in Get-ChildItem "$env:ProgramFiles*\Larkspur" -Recurse -Filter *.exe) { "installed: $($file.FullName) is $((Get-AuthenticodeSignature $file.FullName).Status)" }
 
-# The same script with a signed uninstaller, for two releases in a row, and then without its line VersionInfoVersion.
+# The same script with a signed uninstaller, for two releases in a row. What makes Inno Setup ask for a new file?
 $lines = Get-Content larkspur.iss
-foreach ($kind in 'as in Chapter 7', 'without VersionInfoVersion') {
-  $folder = New-Item -ItemType Directory -Force ($kind -replace ' ', '-'); Copy-Item dist $folder -Recurse; Push-Location $folder
+$add = 'SignedUninstaller=yes', 'SignedUninstallerDir=.'
+foreach ($kind in 'as in Chapter 7', 'without VersionInfoVersion', 'with VersionInfoProductVersion=2') {
+  $folder = New-Item -ItemType Directory -Force ($kind -replace '[ =]', '-'); Copy-Item dist $folder -Recurse; Push-Location $folder
+  $extra = $add + $(if ($kind -like 'with *') { 'VersionInfoProductVersion=2' })
   $lines | Where-Object { $kind -ne 'without VersionInfoVersion' -or $_ -notmatch '^VersionInfoVersion' } |
-    ForEach-Object { $_; if ($_ -eq '[Setup]') { 'SignedUninstaller=yes'; 'SignedUninstallerDir=.' } } | Set-Content larkspur.iss
+    ForEach-Object { $_; if ($_ -eq '[Setup]') { $extra | Where-Object { $_ } } } | Set-Content larkspur.iss
   foreach ($version in '2.4.1', '2.4.1', '2.5.0') {
     iscc /Q /O. "/DVersion=$version" /DBuilt=dist larkspur.iss 2>&1 | Out-Null
     "$kind, $version`: exit code $LASTEXITCODE, uninstallers here: $((Get-ChildItem uninst-*).Count)"
     foreach ($file in Get-ChildItem uninst-* | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }) {
       & $signtool sign /q /fd sha256 /sha1 $certificate.Thumbprint $file.FullName
     }
+  }
+  if (Test-Path larkspur-2.5.0-setup.exe) {
+    $info = (Get-Item larkspur-2.5.0-setup.exe).VersionInfo; "    the installer says: file version $($info.FileVersion.Trim()), product version $($info.ProductVersion.Trim())"
+    Start-Process .\larkspur-2.5.0-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+    foreach ($file in Get-ChildItem "$env:ProgramFiles\Larkspur" -Recurse -Filter *.exe) { "    installed: $($file.FullName) is $((Get-AuthenticodeSignature $file.FullName).Status)" }
+    $entry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Larkspur-7C1E_is1'; "    in the list of programs: $($entry.DisplayName), $($entry.DisplayVersion)"
   }
   Pop-Location
 }
