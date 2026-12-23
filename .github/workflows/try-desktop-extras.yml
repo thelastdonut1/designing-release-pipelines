@@ -5,6 +5,7 @@ on:
     branches: [try/desktop-tools]
     paths: [hosted/desktop_tools/looking.py, hosted/desktop_tools/waiting.ps1, hosted/desktop_tools/make_two.py, hosted/desktop_tools/restarts.py,
             hosted/desktop_tools/kill_installer.py, hosted/desktop_tools/try_kill_installer.py, hosted/desktop_tools/pending.py,
+            hosted/desktop_tools/larkspur.*,
             .github/workflows/try-desktop-extras.yml]
 permissions:
   contents: read

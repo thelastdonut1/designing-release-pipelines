@@ -1,5 +1,5 @@
 """The two careful scripts, larkspur.iss and larkspur.nsi: do they do what their comments say?   python try_careful.py Beside|Swap"""
-import subprocess, sys, time
+import shutil, subprocess, sys, time
 import careful
 from answers import check, look, surprises, title
 from larkspur import HOME, LAB, clean, files_there, records, version_record
@@ -64,5 +64,15 @@ if not beside:
     HOME.mkdir()
     (HOME / "thesis.docx").write_text("the customer's")
     check("refused, and it's still there", (5, ["thesis.docx"]), (install(p240), list(files_there())))
+    title("Swap: somebody has copied the uninstaller to a folder of his own")
+    fresh()
+    his = LAB / "his"
+    his.mkdir()
+    (his / "thesis.docx").write_text("the customer's")
+    shutil.copy2(HOME / "uninstall.exe", his)
+    run(f'"{his / "uninstall.exe"}" /S')
+    time.sleep(4)
+    check("it touches neither his files nor Larkspur", (["thesis.docx", "uninstall.exe"], START["2.4.0"], "2.4.0"),
+          (sorted(path.name for path in his.iterdir()), tool.says(), records()[0][2]))
 clean()
 print(f"\n{len(surprises)} surprises" + "".join(f"\n  {text}" for text in surprises))

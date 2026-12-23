@@ -83,6 +83,12 @@ SectionEnd
 
 Section Uninstall
   SetShellVarContext all
+  ; It deletes the folder that it lies in, with everything in there. If somebody has copied it to another folder, stop.
+  ReadRegStr $0 HKLM "Software\Larkspur" "InstallDir"
+  ${If} $0 != $INSTDIR
+    SetErrorLevel 5
+    Quit
+  ${EndIf}
   RMDir /r "$INSTDIR"
   Delete "$SMPROGRAMS\Larkspur.lnk"
   DeleteRegKey HKLM "Software\Larkspur"
